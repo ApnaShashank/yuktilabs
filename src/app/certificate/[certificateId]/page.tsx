@@ -60,7 +60,7 @@ export default async function CertificateViewerPage({
     .toUpperCase();
 
   // QR code URL pointing to verification page (will use yuktilabs.vercel.app for testing)
-  const verifyUrl = `https://yuktilabs.vercel.app/verify?id=${certificateId}`;
+  const verifyUrl = `https://yuktilabskills.vercel.app/verify?id=${certificateId}`;
   const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=96x96&data=${encodeURIComponent(verifyUrl)}&format=png&color=1a1a1a&bgcolor=ffffff`;
 
   return (
