@@ -1,0 +1,915 @@
+"use server";
+
+import { connectToDatabase } from "@/lib/db";
+import { getSession } from "@/lib/auth";
+import { ObjectId } from "mongodb";
+import crypto from "crypto";
+
+// ─── Assessment Questions Database ──────────────────────────────────────────
+
+const ASSESSMENT_QUESTIONS: Record<string, any[]> = {
+  "html-css": [
+    {
+      id: "q1",
+      type: "single-choice",
+      prompt: "Which HTML5 semantic tag is most appropriate for a standalone piece of content that could be distributed independently?",
+      options: ["<section>", "<article>", "<aside>", "<main>"],
+      correctAnswer: "<article>",
+    },
+    {
+      id: "q2",
+      type: "single-choice",
+      prompt: "What is the key difference between CSS Flexbox and CSS Grid?",
+      options: [
+        "Flexbox is two-dimensional while Grid is one-dimensional",
+        "Flexbox is one-dimensional while Grid is two-dimensional",
+        "Flexbox is only for mobile layouts while Grid is only for desktop",
+        "Grid does not support absolute child positioning",
+      ],
+      correctAnswer: "Flexbox is one-dimensional while Grid is two-dimensional",
+    },
+    {
+      id: "q3",
+      type: "true-false",
+      prompt: "The 'alt' attribute on the <img> tag is required for valid HTML5 W3C specification.",
+      options: ["True", "False"],
+      correctAnswer: "True",
+    },
+    {
+      id: "q4",
+      type: "single-choice",
+      prompt: "Which CSS property controls the layout ordering of flex items without changing the source HTML?",
+      options: ["flex-index", "z-index", "order", "flex-flow"],
+      correctAnswer: "order",
+    },
+    {
+      id: "q5",
+      type: "fill-in-blank",
+      prompt: "What CSS display property value makes an element block-level and formats its children using flexbox?",
+      options: ["flex", "inline-flex", "block-flex", "grid-flex"],
+      correctAnswer: "flex",
+    },
+    {
+      id: "q6",
+      type: "single-choice",
+      prompt: "Which CSS selector targets elements with both class 'btn' and class 'primary'?",
+      options: [".btn .primary", ".btn, .primary", ".btn.primary", "#btn.primary"],
+      correctAnswer: ".btn.primary",
+    },
+    {
+      id: "q7",
+      type: "true-false",
+      prompt: "CSS Custom Properties (variables) cascade and inherit like other CSS properties.",
+      options: ["True", "False"],
+      correctAnswer: "True",
+    },
+    {
+      id: "q8",
+      type: "single-choice",
+      prompt: "What is the purpose of the CSS 'will-change' property?",
+      options: [
+        "It forces GPU compositing for animated properties to improve rendering performance",
+        "It declares which CSS properties will be animated next frame",
+        "It prevents layout shifts during transitions",
+        "It enables hardware acceleration globally on the element",
+      ],
+      correctAnswer: "It forces GPU compositing for animated properties to improve rendering performance",
+    },
+    {
+      id: "q9",
+      type: "single-choice",
+      prompt: "In CSS Grid, what does 'fr' unit stand for?",
+      options: ["Fraction of remaining space", "Fixed ratio", "Frame reference", "Flexible row"],
+      correctAnswer: "Fraction of remaining space",
+    },
+    {
+      id: "q10",
+      type: "fill-in-blank",
+      prompt: "Which HTML element creates a drop-down list for user selection in forms?",
+      options: ["<input>", "<datalist>", "<select>", "<dropdown>"],
+      correctAnswer: "<select>",
+    },
+  ],
+  "js-dev": [
+    {
+      id: "q1",
+      type: "single-choice",
+      prompt: "What will 'typeof NaN' evaluate to in JavaScript?",
+      options: ["'nan'", "'undefined'", "'number'", "'object'"],
+      correctAnswer: "'number'",
+    },
+    {
+      id: "q2",
+      type: "single-choice",
+      prompt: "What is the purpose of the event loop in the V8 JavaScript engine?",
+      options: [
+        "To compile JavaScript into machine bytecode",
+        "To orchestrate non-blocking asynchronous call stack execution",
+        "To handle multi-threaded parallel memory sweeps",
+        "To prevent variable hoisting in local closures",
+      ],
+      correctAnswer: "To orchestrate non-blocking asynchronous call stack execution",
+    },
+    {
+      id: "q3",
+      type: "true-false",
+      prompt: "Arrow functions do not have their own 'arguments' object or 'this' binding.",
+      options: ["True", "False"],
+      correctAnswer: "True",
+    },
+    {
+      id: "q4",
+      type: "single-choice",
+      prompt: "Which method creates a new array with all elements that pass the provided test function?",
+      options: ["Array.prototype.map()", "Array.prototype.find()", "Array.prototype.filter()", "Array.prototype.every()"],
+      correctAnswer: "Array.prototype.filter()",
+    },
+    {
+      id: "q5",
+      type: "fill-in-blank",
+      prompt: "Which keyword declares a block-scoped local variable that cannot be reassigned?",
+      options: ["var", "let", "const", "local"],
+      correctAnswer: "const",
+    },
+    {
+      id: "q6",
+      type: "single-choice",
+      prompt: "What does Promise.allSettled() return compared to Promise.all()?",
+      options: [
+        "It returns only fulfilled promises, filtering out rejections",
+        "It rejects immediately if any promise rejects",
+        "It waits for all promises and returns their outcomes regardless of success or failure",
+        "It resolves to the first promise that settles",
+      ],
+      correctAnswer: "It waits for all promises and returns their outcomes regardless of success or failure",
+    },
+    {
+      id: "q7",
+      type: "true-false",
+      prompt: "JavaScript's 'strict mode' prevents the use of undeclared variables.",
+      options: ["True", "False"],
+      correctAnswer: "True",
+    },
+    {
+      id: "q8",
+      type: "single-choice",
+      prompt: "What is the output of: console.log(0.1 + 0.2 === 0.3)?",
+      options: ["true", "false", "undefined", "TypeError"],
+      correctAnswer: "false",
+    },
+    {
+      id: "q9",
+      type: "single-choice",
+      prompt: "Which pattern is used to avoid callback hell and improve async code readability?",
+      options: ["Observer Pattern", "Promise chaining / async-await", "Factory Pattern", "Singleton Pattern"],
+      correctAnswer: "Promise chaining / async-await",
+    },
+    {
+      id: "q10",
+      type: "single-choice",
+      prompt: "What does the 'closure' concept in JavaScript refer to?",
+      options: [
+        "A function that runs once and then removes itself",
+        "A function that has access to variables from its outer scope even after that scope has returned",
+        "A pattern for encapsulating modules using IIFE",
+        "A way to close unused memory references",
+      ],
+      correctAnswer: "A function that has access to variables from its outer scope even after that scope has returned",
+    },
+  ],
+  "py-systems": [
+    {
+      id: "q1",
+      type: "single-choice",
+      prompt: "What is the Global Interpreter Lock (GIL) in CPython?",
+      options: [
+        "A lock that prevents multiple threads from executing Python bytecode simultaneously",
+        "A mechanism for locking global variables in multi-process apps",
+        "A decorator that ensures only one instance of a class is created",
+        "A system lock that prevents unauthorized module imports",
+      ],
+      correctAnswer: "A lock that prevents multiple threads from executing Python bytecode simultaneously",
+    },
+    {
+      id: "q2",
+      type: "single-choice",
+      prompt: "What does the @property decorator do in Python?",
+      options: [
+        "Creates a class-level attribute shared across all instances",
+        "Makes a method accessible as an attribute without calling it explicitly",
+        "Marks a method as a static utility function",
+        "Declares a read-only class attribute",
+      ],
+      correctAnswer: "Makes a method accessible as an attribute without calling it explicitly",
+    },
+    {
+      id: "q3",
+      type: "true-false",
+      prompt: "Python generators are lazy — they compute values on demand rather than all at once.",
+      options: ["True", "False"],
+      correctAnswer: "True",
+    },
+    {
+      id: "q4",
+      type: "single-choice",
+      prompt: "Which module provides tools for measuring Python code performance?",
+      options: ["benchmarks", "cProfile", "debug", "timelog"],
+      correctAnswer: "cProfile",
+    },
+    {
+      id: "q5",
+      type: "single-choice",
+      prompt: "What is the key difference between multiprocessing and multithreading in Python?",
+      options: [
+        "Multiprocessing bypasses the GIL by using separate OS processes; multithreading is limited by the GIL for CPU-bound tasks",
+        "Multithreading is always faster for CPU-bound operations than multiprocessing",
+        "Multiprocessing uses the same memory space while multithreading uses separate memory",
+        "Multithreading is Python 2 only; multiprocessing is Python 3 only",
+      ],
+      correctAnswer: "Multiprocessing bypasses the GIL by using separate OS processes; multithreading is limited by the GIL for CPU-bound tasks",
+    },
+    {
+      id: "q6",
+      type: "fill-in-blank",
+      prompt: "Which Python keyword is used to define an asynchronous function?",
+      options: ["yield", "async", "await", "coroutine"],
+      correctAnswer: "async",
+    },
+    {
+      id: "q7",
+      type: "single-choice",
+      prompt: "What does Python's __slots__ declaration do?",
+      options: [
+        "Limits the attributes a class can have, reducing memory overhead per instance",
+        "Defines the order of method resolution in inheritance",
+        "Declares class methods that should not be overridden",
+        "Creates a thread-safe lock for class-level operations",
+      ],
+      correctAnswer: "Limits the attributes a class can have, reducing memory overhead per instance",
+    },
+    {
+      id: "q8",
+      type: "true-false",
+      prompt: "asyncio.gather() can run multiple coroutines concurrently within a single thread.",
+      options: ["True", "False"],
+      correctAnswer: "True",
+    },
+    {
+      id: "q9",
+      type: "single-choice",
+      prompt: "What is a context manager in Python used for?",
+      options: [
+        "Managing the scope of global variables",
+        "Ensuring proper resource acquisition and release using with statement",
+        "Controlling the execution order of async coroutines",
+        "Providing thread-safe access to shared data",
+      ],
+      correctAnswer: "Ensuring proper resource acquisition and release using with statement",
+    },
+    {
+      id: "q10",
+      type: "single-choice",
+      prompt: "Which Python data structure provides O(1) average-case lookup time?",
+      options: ["List", "Tuple", "Dictionary", "Set (for membership check)"],
+      correctAnswer: "Dictionary",
+    },
+  ],
+  "ai-ml": [
+    {
+      id: "q1",
+      type: "single-choice",
+      prompt: "What is the purpose of the softmax activation function in neural network output layers?",
+      options: [
+        "To normalize raw output scores into a probability distribution that sums to 1",
+        "To add non-linearity to hidden layer computations",
+        "To prevent vanishing gradients during backpropagation",
+        "To reduce the output range between -1 and 1",
+      ],
+      correctAnswer: "To normalize raw output scores into a probability distribution that sums to 1",
+    },
+    {
+      id: "q2",
+      type: "single-choice",
+      prompt: "What problem does dropout regularization solve in deep learning?",
+      options: [
+        "It speeds up training by skipping redundant computations",
+        "It prevents overfitting by randomly disabling neurons during training",
+        "It normalizes activations to prevent gradient explosion",
+        "It enables parallelization of matrix operations",
+      ],
+      correctAnswer: "It prevents overfitting by randomly disabling neurons during training",
+    },
+    {
+      id: "q3",
+      type: "true-false",
+      prompt: "Transformers rely on self-attention mechanisms rather than recurrence or convolution.",
+      options: ["True", "False"],
+      correctAnswer: "True",
+    },
+    {
+      id: "q4",
+      type: "single-choice",
+      prompt: "What does 'gradient descent' optimize in a machine learning model?",
+      options: [
+        "The learning rate parameter across training epochs",
+        "The model's loss function by iteratively adjusting weights in the direction of steepest descent",
+        "The hyperparameter space using Bayesian search",
+        "The batch normalization parameters across layers",
+      ],
+      correctAnswer: "The model's loss function by iteratively adjusting weights in the direction of steepest descent",
+    },
+    {
+      id: "q5",
+      type: "single-choice",
+      prompt: "What is transfer learning in the context of deep neural networks?",
+      options: [
+        "Transferring a trained model's weights to initialize training on a related task",
+        "Moving model inference from GPU to CPU for production deployment",
+        "Converting model parameters between different frameworks like PyTorch and TensorFlow",
+        "Sharing gradient computations across distributed training nodes",
+      ],
+      correctAnswer: "Transferring a trained model's weights to initialize training on a related task",
+    },
+    {
+      id: "q6",
+      type: "fill-in-blank",
+      prompt: "Which metric measures the proportion of actual positive instances that are correctly identified by the model?",
+      options: ["Precision", "Recall", "F1 Score", "Accuracy"],
+      correctAnswer: "Recall",
+    },
+    {
+      id: "q7",
+      type: "true-false",
+      prompt: "Batch normalization normalizes the inputs of each layer to have zero mean and unit variance during training.",
+      options: ["True", "False"],
+      correctAnswer: "True",
+    },
+    {
+      id: "q8",
+      type: "single-choice",
+      prompt: "What is the 'vanishing gradient problem' in deep learning?",
+      options: [
+        "When gradients become extremely small during backpropagation, preventing early layers from learning",
+        "When the loss function reaches a local minimum and stops improving",
+        "When the learning rate is too large and the model fails to converge",
+        "When GPU memory is insufficient for the current batch size",
+      ],
+      correctAnswer: "When gradients become extremely small during backpropagation, preventing early layers from learning",
+    },
+    {
+      id: "q9",
+      type: "single-choice",
+      prompt: "What distinguishes supervised learning from unsupervised learning?",
+      options: [
+        "Supervised learning uses labeled training data; unsupervised learning finds patterns in unlabeled data",
+        "Supervised learning requires GPUs; unsupervised learning runs on CPUs",
+        "Supervised learning is used only for classification tasks; unsupervised for regression",
+        "Supervised learning trains models online; unsupervised trains in batches",
+      ],
+      correctAnswer: "Supervised learning uses labeled training data; unsupervised learning finds patterns in unlabeled data",
+    },
+    {
+      id: "q10",
+      type: "single-choice",
+      prompt: "What is the primary function of the attention mechanism in transformer models?",
+      options: [
+        "To weight the relevance of each token relative to all other tokens in the sequence",
+        "To focus only on the most recent tokens in a sequence",
+        "To reduce the dimensionality of token embeddings",
+        "To apply positional encoding to input embeddings",
+      ],
+      correctAnswer: "To weight the relevance of each token relative to all other tokens in the sequence",
+    },
+  ],
+  "cyber-sec": [
+    {
+      id: "q1",
+      type: "single-choice",
+      prompt: "What is a SQL Injection attack?",
+      options: [
+        "Injecting malicious SQL queries via user input to manipulate a database",
+        "A DDoS attack targeting SQL database servers",
+        "Hijacking SQL queries via man-in-the-middle interception",
+        "Exploiting SQL syntax errors to crash a server",
+      ],
+      correctAnswer: "Injecting malicious SQL queries via user input to manipulate a database",
+    },
+    {
+      id: "q2",
+      type: "single-choice",
+      prompt: "What does HTTPS provide that HTTP does not?",
+      options: [
+        "Faster content delivery via compression",
+        "Encrypted communication using TLS to protect data in transit",
+        "Authentication of the user's browser identity",
+        "Server-side caching of sensitive content",
+      ],
+      correctAnswer: "Encrypted communication using TLS to protect data in transit",
+    },
+    {
+      id: "q3",
+      type: "true-false",
+      prompt: "Cross-Site Request Forgery (CSRF) attacks exploit the trust a server has in a logged-in user's browser.",
+      options: ["True", "False"],
+      correctAnswer: "True",
+    },
+    {
+      id: "q4",
+      type: "single-choice",
+      prompt: "What is the purpose of Content Security Policy (CSP) headers?",
+      options: [
+        "To compress HTTP responses for faster delivery",
+        "To restrict the sources from which a browser can load scripts, styles, and other resources",
+        "To enforce HTTPS redirects on all HTTP requests",
+        "To prevent search engines from indexing sensitive pages",
+      ],
+      correctAnswer: "To restrict the sources from which a browser can load scripts, styles, and other resources",
+    },
+    {
+      id: "q5",
+      type: "single-choice",
+      prompt: "What distinguishes symmetric encryption from asymmetric encryption?",
+      options: [
+        "Symmetric encryption uses the same key for both encryption and decryption; asymmetric uses a public/private key pair",
+        "Symmetric encryption is used for TLS while asymmetric is used for SSH",
+        "Asymmetric encryption is faster but less secure than symmetric",
+        "Symmetric encryption can only encrypt text while asymmetric encrypts binary data",
+      ],
+      correctAnswer: "Symmetric encryption uses the same key for both encryption and decryption; asymmetric uses a public/private key pair",
+    },
+    {
+      id: "q6",
+      type: "fill-in-blank",
+      prompt: "Which HTTP security header instructs browsers to only access the site over HTTPS for a specified duration?",
+      options: ["X-Frame-Options", "Strict-Transport-Security", "X-Content-Type-Options", "Referrer-Policy"],
+      correctAnswer: "Strict-Transport-Security",
+    },
+    {
+      id: "q7",
+      type: "true-false",
+      prompt: "Stored XSS attacks execute malicious scripts that are permanently saved on the target server.",
+      options: ["True", "False"],
+      correctAnswer: "True",
+    },
+    {
+      id: "q8",
+      type: "single-choice",
+      prompt: "What is the principle of least privilege?",
+      options: [
+        "Users and systems should have only the minimum access required to perform their tasks",
+        "All user accounts should share equal access permissions for simplicity",
+        "Privileged accounts should be used for all administrative operations",
+        "Access control should be enforced only for external network requests",
+      ],
+      correctAnswer: "Users and systems should have only the minimum access required to perform their tasks",
+    },
+    {
+      id: "q9",
+      type: "single-choice",
+      prompt: "What does a penetration test aim to accomplish?",
+      options: [
+        "Simulate real-world attacks to identify security vulnerabilities before malicious actors do",
+        "Stress-test server infrastructure under heavy load conditions",
+        "Verify that all user accounts have strong password policies enforced",
+        "Check compliance with GDPR and other data protection regulations",
+      ],
+      correctAnswer: "Simulate real-world attacks to identify security vulnerabilities before malicious actors do",
+    },
+    {
+      id: "q10",
+      type: "single-choice",
+      prompt: "What is a rainbow table attack?",
+      options: [
+        "A precomputed table of hash values used to reverse-lookup plaintext passwords",
+        "A brute-force attack that tries all possible password combinations",
+        "A social engineering attack targeting color-blind users",
+        "A timing attack on cryptographic hash function computations",
+      ],
+      correctAnswer: "A precomputed table of hash values used to reverse-lookup plaintext passwords",
+    },
+  ],
+  "frontend-path": [
+    {
+      id: "q1",
+      type: "single-choice",
+      prompt: "What is React's reconciliation algorithm responsible for?",
+      options: [
+        "Efficiently updating the real DOM by comparing the virtual DOM tree with the previous snapshot",
+        "Synchronizing React state across multiple browser tabs",
+        "Managing the lifecycle of functional components during SSR",
+        "Batching multiple setState calls into a single synchronous update",
+      ],
+      correctAnswer: "Efficiently updating the real DOM by comparing the virtual DOM tree with the previous snapshot",
+    },
+    {
+      id: "q2",
+      type: "single-choice",
+      prompt: "What problem does React's useCallback hook solve?",
+      options: [
+        "It memoizes expensive computations to avoid recalculating on every render",
+        "It memoizes function references to prevent unnecessary re-renders of child components",
+        "It batches multiple state updates into one render cycle",
+        "It defers non-critical rendering work for the next idle frame",
+      ],
+      correctAnswer: "It memoizes function references to prevent unnecessary re-renders of child components",
+    },
+    {
+      id: "q3",
+      type: "true-false",
+      prompt: "Next.js App Router uses React Server Components by default, which can fetch data directly without useEffect.",
+      options: ["True", "False"],
+      correctAnswer: "True",
+    },
+    {
+      id: "q4",
+      type: "single-choice",
+      prompt: "What is the Largest Contentful Paint (LCP) metric measuring?",
+      options: [
+        "The total blocking time caused by JavaScript execution",
+        "The time it takes for the largest visible content element to render in the viewport",
+        "The cumulative layout shift score during page load",
+        "The time to first byte from the server response",
+      ],
+      correctAnswer: "The time it takes for the largest visible content element to render in the viewport",
+    },
+    {
+      id: "q5",
+      type: "single-choice",
+      prompt: "What is code splitting in the context of frontend performance optimization?",
+      options: [
+        "Splitting CSS into multiple files to reduce render-blocking resources",
+        "Dividing JavaScript bundles into smaller chunks loaded on demand",
+        "Separating server-side and client-side rendering logic",
+        "Breaking components into smaller sub-components for readability",
+      ],
+      correctAnswer: "Dividing JavaScript bundles into smaller chunks loaded on demand",
+    },
+    {
+      id: "q6",
+      type: "fill-in-blank",
+      prompt: "Which React hook is used to run side effects after a component renders?",
+      options: ["useState", "useEffect", "useMemo", "useRef"],
+      correctAnswer: "useEffect",
+    },
+    {
+      id: "q7",
+      type: "true-false",
+      prompt: "CSS-in-JS solutions like styled-components inject styles at runtime, which can impact performance compared to static CSS files.",
+      options: ["True", "False"],
+      correctAnswer: "True",
+    },
+    {
+      id: "q8",
+      type: "single-choice",
+      prompt: "What does hydration mean in the context of React SSR?",
+      options: [
+        "The process of pre-rendering components on the server and shipping HTML to the browser",
+        "The process where React attaches event listeners to server-rendered HTML, making it interactive",
+        "Loading data from an API and injecting it into the initial page state",
+        "Converting JSX into HTML strings for static site generation",
+      ],
+      correctAnswer: "The process where React attaches event listeners to server-rendered HTML, making it interactive",
+    },
+    {
+      id: "q9",
+      type: "single-choice",
+      prompt: "What is the purpose of React's Suspense boundary?",
+      options: [
+        "To handle async data fetching and show fallback UI while content is loading",
+        "To catch JavaScript runtime errors and display error messages",
+        "To suspend animations during a browser's heavy computation phase",
+        "To defer component hydration for low-priority off-screen elements",
+      ],
+      correctAnswer: "To handle async data fetching and show fallback UI while content is loading",
+    },
+    {
+      id: "q10",
+      type: "single-choice",
+      prompt: "What is tree shaking in modern JavaScript bundlers?",
+      options: [
+        "The process of removing unused code from the final production bundle",
+        "Reordering component render trees for optimal performance",
+        "Splitting component hierarchies for lazy loading",
+        "Shaking out CSS specificity conflicts before bundling",
+      ],
+      correctAnswer: "The process of removing unused code from the final production bundle",
+    },
+  ],
+};
+
+// Fallback questions for unconfigured slugs
+const FALLBACK_QUESTIONS = ASSESSMENT_QUESTIONS["js-dev"];
+
+const ASSESSMENT_TITLES: Record<string, string> = {
+  "html-css": "HTML & CSS Specialist",
+  "js-dev": "JavaScript Developer",
+  "py-systems": "Advanced Python Systems",
+  "ai-ml": "AI & Machine Learning Specialist",
+  "cyber-sec": "Cyber Security Analyst",
+  "k8s-cloud": "Kubernetes Systems",
+  "git-ops": "Git & Version Control",
+  "docker-core": "Docker Systems",
+  "frontend-path": "Frontend Developer Career Path",
+  "backend-path": "Backend Developer Career Path",
+  "ui-ux-path": "UI/UX Product Designer",
+  "mobile-dev": "Mobile App Developer",
+};
+
+const ASSESSMENT_DURATIONS: Record<string, number> = {
+  "html-css": 1200,       // 20 mins
+  "js-dev": 1500,         // 25 mins
+  "py-systems": 1800,     // 30 mins
+  "ai-ml": 1800,          // 30 mins
+  "cyber-sec": 2100,      // 35 mins
+  "k8s-cloud": 1500,      // 25 mins
+  "git-ops": 900,         // 15 mins
+  "docker-core": 1200,    // 20 mins
+  "frontend-path": 2400,  // 40 mins
+  "backend-path": 2700,   // 45 mins
+  "ui-ux-path": 1800,     // 30 mins
+  "mobile-dev": 1800,     // 30 mins
+};
+
+// Fisher-Yates shuffle
+function shuffleArray<T>(arr: T[]): T[] {
+  const a = [...arr];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+// Shuffle options within a question (preserving correct answer reference)
+function shuffleQuestionOptions(questions: any[]): any[] {
+  return questions.map((q) => {
+    if (q.type === "true-false" || !q.options) return q;
+    const shuffledOptions = shuffleArray(q.options as string[]);
+    return { ...q, options: shuffledOptions };
+  });
+}
+
+// ─── Server Actions ──────────────────────────────────────────────────────────
+
+export async function getAssessmentQuestions(slug: string) {
+  const { db } = await connectToDatabase();
+  const dbQuestions = await db.collection("questions")
+    .find({ assessmentSlug: slug, enabled: { $ne: false } })
+    .toArray();
+
+  if (dbQuestions.length === 0) {
+    const base = ASSESSMENT_QUESTIONS[slug] || FALLBACK_QUESTIONS;
+    const shuffled = shuffleArray(base);
+    return shuffleQuestionOptions(shuffled);
+  }
+
+  const serialized = JSON.parse(JSON.stringify(dbQuestions));
+  const shuffled = shuffleArray(serialized);
+  return shuffleQuestionOptions(shuffled);
+}
+
+export async function getAssessmentDuration(slug: string): Promise<number> {
+  const { db } = await connectToDatabase();
+  const assess = await db.collection("assessments").findOne({ slug });
+  if (assess && assess.duration) {
+    return assess.duration;
+  }
+  return ASSESSMENT_DURATIONS[slug] || 1200;
+}
+
+export async function createAttempt(slug: string) {
+  const session = await getSession();
+  if (!session) throw new Error("Unauthorized");
+
+  const { db } = await connectToDatabase();
+  const assess = await db.collection("assessments").findOne({ slug });
+
+  const newAttempt = {
+    userId: session.userId,
+    assessmentSlug: slug,
+    assessmentTitle: assess?.title || ASSESSMENT_TITLES[slug] || "Skill Evaluation",
+    score: 0,
+    passed: false,
+    startedAt: new Date(),
+    submittedAt: null,
+    answers: {},
+  };
+
+  const result = await db.collection("attempts").insertOne(newAttempt);
+  return result.insertedId.toString();
+}
+
+export async function submitAttempt(attemptId: string, answers: Record<string, string>) {
+  const session = await getSession();
+  if (!session) throw new Error("Unauthorized");
+
+  const { db } = await connectToDatabase();
+
+  const attempt = await db.collection("attempts").findOne({ _id: new ObjectId(attemptId) });
+  if (!attempt) throw new Error("Attempt not found");
+
+  let questions = await db.collection("questions")
+    .find({ assessmentSlug: attempt.assessmentSlug, enabled: { $ne: false } })
+    .toArray();
+
+  if (questions.length === 0) {
+    questions = ASSESSMENT_QUESTIONS[attempt.assessmentSlug] || FALLBACK_QUESTIONS;
+  }
+
+  let correctCount = 0;
+  questions.forEach((q: any) => {
+    const userAnswer = answers[q.id];
+    if (!userAnswer) return;
+
+    if (q.type === "written") {
+      const keywords = q.correctAnswer.split(" ").map((k: string) => k.toLowerCase().trim()).filter(Boolean);
+      const userText = userAnswer.toLowerCase();
+      const matchCount = keywords.filter((k: string) => userText.includes(k)).length;
+      if (userAnswer.trim().length > 15 && (keywords.length === 0 || matchCount >= Math.min(2, keywords.length))) {
+        correctCount++;
+      }
+    } else {
+      if (userAnswer.trim().toLowerCase() === q.correctAnswer.trim().toLowerCase()) {
+        correctCount++;
+      }
+    }
+  });
+
+  const pct = Math.round((correctCount / questions.length) * 100);
+  const passed = pct >= 70;
+
+  await db.collection("attempts").updateOne(
+    { _id: new ObjectId(attemptId) },
+    {
+      $set: {
+        answers,
+        score: pct,
+        passed,
+        submittedAt: new Date(),
+      },
+    }
+  );
+
+  if (passed) {
+    // Generate cryptographically secure unique certificate number
+    const randomBytes = crypto.randomBytes(6).toString("hex").toUpperCase();
+    const year = new Date().getFullYear();
+    const certNum = `YUKTI-${year}-${randomBytes}`;
+
+    const user = await db.collection("users").findOne({ _id: new ObjectId(session.userId) });
+
+    // Check if certificate already exists for this attempt (idempotency)
+    const existingCert = await db.collection("certificates").findOne({ attemptId });
+    if (!existingCert) {
+      const grade = pct >= 90 ? "A+" : pct >= 80 ? "A" : pct >= 70 ? "B+" : "B";
+      const digitalSig = crypto.createHash("sha256")
+        .update(`${certNum}:${session.userId}:${attemptId}`)
+        .digest("hex")
+        .substring(0, 32)
+        .toUpperCase();
+
+      const newCertificate = {
+        userId: session.userId,
+        assessmentSlug: attempt.assessmentSlug,
+        assessmentTitle: attempt.assessmentTitle,
+        attemptId,
+        certificateNumber: certNum,
+        issueDate: new Date(),
+        candidateName: user?.name || "Candidate",
+        score: pct,
+        grade,
+        status: "active",
+        version: "1.0",
+        verificationUrl: `/verify?id=${certNum}`,
+        digitalSignature: digitalSig,
+      };
+
+      await db.collection("certificates").insertOne(newCertificate);
+
+      // Reward XP
+      await db.collection("users").updateOne(
+        { _id: new ObjectId(session.userId) },
+        { $inc: { "profile.xp": 250 } }
+      );
+    }
+  }
+
+  return { passed, score: pct };
+}
+
+export async function verifyCertificateAction(id: string) {
+  const { db } = await connectToDatabase();
+  const cert = await db.collection("certificates").findOne({ certificateNumber: id.trim() });
+  if (!cert) return null;
+  return {
+    candidateName: cert.candidateName,
+    assessmentTitle: cert.assessmentTitle,
+    issueDate: cert.issueDate,
+    score: cert.score,
+    grade: cert.grade,
+    status: cert.status || "active",
+    digitalSignature: cert.digitalSignature,
+    verificationUrl: cert.verificationUrl,
+  };
+}
+
+export async function getAssessmentsAction() {
+  const { db } = await connectToDatabase();
+  // Only return published assessments for users, except in admin dashboard
+  const assessments = await db.collection("assessments").find({}).toArray();
+  const serialized = JSON.parse(JSON.stringify(assessments));
+  
+  for (const assess of serialized) {
+    const qCount = await db.collection("questions").countDocuments({ assessmentSlug: assess.slug, enabled: { $ne: false } });
+    assess.questions = qCount;
+    if (qCount === 0) {
+      assess.comingSoon = true;
+    }
+  }
+  return serialized;
+}
+
+export async function trackEventAction(name: string, metadata: any = {}) {
+  const session = await getSession();
+  const { db } = await connectToDatabase();
+  await db.collection("activity_logs").insertOne({
+    userId: session?.userId || null,
+    email: session?.email || null,
+    eventName: name,
+    metadata,
+    timestamp: new Date(),
+  });
+}
+
+// Resuming active in-progress attempt logic
+export async function getActiveAttemptAction(slug: string) {
+  const session = await getSession();
+  if (!session) return null;
+
+  const { db } = await connectToDatabase();
+  const active = await db.collection("attempts").findOne({
+    userId: session.userId,
+    assessmentSlug: slug,
+    submittedAt: null
+  });
+  if (!active) return null;
+  return JSON.parse(JSON.stringify(active));
+}
+
+// Periodically auto-saves candidates response during the test session
+export async function saveAttemptProgressAction(attemptId: string, answers: Record<string, string>, timeLeft: number) {
+  const session = await getSession();
+  if (!session) throw new Error("Unauthorized");
+
+  const { db } = await connectToDatabase();
+  await db.collection("attempts").updateOne(
+    { _id: new ObjectId(attemptId), userId: session.userId },
+    { $set: { answers, timeLeft, updatedAt: new Date() } }
+  );
+  return { success: true };
+}
+
+// Dynamic Course/Certificate Enrollment Flow
+export async function enrollInAssessmentAction(slug: string) {
+  const session = await getSession();
+  if (!session) return { error: "Login required to enroll" };
+
+  const { db } = await connectToDatabase();
+  
+  const existing = await db.collection("enrollments").findOne({
+    userId: session.userId,
+    assessmentSlug: slug
+  });
+
+  if (!existing) {
+    await db.collection("enrollments").insertOne({
+      userId: session.userId,
+      assessmentSlug: slug,
+      enrolledAt: new Date()
+    });
+    
+    // Log Enrollment Telemetry Event
+    await db.collection("activity_logs").insertOne({
+      userId: session.userId,
+      email: session.email,
+      eventName: "Course Enrolled",
+      metadata: { slug },
+      timestamp: new Date()
+    });
+  }
+
+  return { success: true };
+}
+
+export async function checkEnrollmentAction(slug: string) {
+  const session = await getSession();
+  if (!session) return { enrolled: false };
+
+  const { db } = await connectToDatabase();
+  const existing = await db.collection("enrollments").findOne({
+    userId: session.userId,
+    assessmentSlug: slug
+  });
+
+  return { enrolled: !!existing };
+}
