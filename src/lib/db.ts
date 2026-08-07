@@ -32,6 +32,11 @@ export async function connectToDatabase(): Promise<{ client: MongoClient; db: Db
   }
 
   db = client.db("yuktilabs");
-  await seedDatabase(db);
+  
+  // Seed only if assessments collection is empty to prevent dropping data on every query
+  const count = await db.collection("assessments").countDocuments();
+  if (count === 0) {
+    await seedDatabase(db);
+  }
   return { client, db };
 }

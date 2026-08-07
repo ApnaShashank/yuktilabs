@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { verifyCertificateAction } from "@/app/actions/assessment";
 import { motion } from "framer-motion";
 import { ShieldCheck, ShieldWarning, MagnifyingGlass, Spinner, ArrowLeft } from "@phosphor-icons/react";
+import Certificate from "@/components/Certificate";
 
 function VerifySearchContent() {
   const searchParams = useSearchParams();
@@ -14,6 +15,19 @@ function VerifySearchContent() {
   const [result, setResult] = useState<any>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [scale, setScale] = useState(0.5);
+
+  useEffect(() => {
+    function handleResize() {
+      const screenWidth = window.innerWidth;
+      const availableWidth = Math.min(500, screenWidth - 64);
+      const computedScale = Math.min(0.55, Math.max(0.2, availableWidth / 960));
+      setScale(computedScale);
+    }
+    handleResize();
+    window.addEventListener("resize", handleResize);
+    return () => window.removeEventListener("resize", handleResize);
+  }, []);
 
   useEffect(() => {
     if (queryId) {
@@ -120,34 +134,72 @@ function VerifySearchContent() {
       )}
 
       {result && !loading && (
-        <div className="p-6 rounded-2xl bg-success/5 border border-success/30 text-left space-y-4 animate-in fade-in duration-200">
-          <div className="flex gap-2.5 items-center text-success border-b border-success/20 pb-3">
-            <ShieldCheck size={24} weight="fill" />
-            <h5 className="font-mono text-xs font-bold uppercase tracking-wider">
-              VALID YUKTILABS CREDENTIAL
-            </h5>
+        <div className="space-y-6 w-full">
+          <style dangerouslySetInnerHTML={{ __html: `
+            .cert-scaler-wrapper {
+              width: 100%;
+              display: flex;
+              align-items: center;
+              justify-content: center;
+              overflow: hidden;
+            }
+          ` }} />
+
+          <div className="p-6 rounded-2xl bg-success/5 border border-success/30 text-left space-y-4 animate-in fade-in duration-200">
+            <div className="flex gap-2.5 items-center text-success border-b border-success/20 pb-3">
+              <ShieldCheck size={24} weight="fill" />
+              <h5 className="font-mono text-xs font-bold uppercase tracking-wider">
+                VALID YUKTILABS CREDENTIAL
+              </h5>
+            </div>
+
+            <div className="grid grid-cols-2 gap-4 text-xs font-medium">
+              <div>
+                <span className="text-[9px] font-mono text-muted uppercase font-bold">Candidate</span>
+                <p className="text-neutral-950 font-bold uppercase mt-0.5">{result.candidateName}</p>
+              </div>
+              <div>
+                <span className="text-[9px] font-mono text-muted uppercase font-bold">Evaluation</span>
+                <p className="text-neutral-950 font-bold uppercase mt-0.5">{result.assessmentTitle}</p>
+              </div>
+              <div>
+                <span className="text-[9px] font-mono text-muted uppercase font-bold">Issue Date</span>
+                <p className="text-neutral-950 mt-0.5">
+                  {new Date(result.issueDate).toLocaleDateString()}
+                </p>
+              </div>
+              <div>
+                <span className="text-[9px] font-mono text-muted uppercase font-bold">Score / Grade</span>
+                <p className="text-neutral-950 font-bold mt-0.5">
+                  {result.score}% ({result.grade})
+                </p>
+              </div>
+            </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-4 text-xs font-medium">
-            <div>
-              <span className="text-[9px] font-mono text-muted uppercase font-bold">Candidate</span>
-              <p className="text-neutral-950 font-bold uppercase mt-0.5">{result.candidateName}</p>
-            </div>
-            <div>
-              <span className="text-[9px] font-mono text-muted uppercase font-bold">Evaluation</span>
-              <p className="text-neutral-950 font-bold uppercase mt-0.5">{result.assessmentTitle}</p>
-            </div>
-            <div>
-              <span className="text-[9px] font-mono text-muted uppercase font-bold">Issue Date</span>
-              <p className="text-neutral-950 mt-0.5">
-                {new Date(result.issueDate).toLocaleDateString()}
-              </p>
-            </div>
-            <div>
-              <span className="text-[9px] font-mono text-muted uppercase font-bold">Score / Grade</span>
-              <p className="text-neutral-950 font-bold mt-0.5">
-                {result.score}% ({result.grade})
-              </p>
+          {/* Certificate Visual Preview */}
+          <div className="space-y-2">
+            <span className="text-[9px] font-mono text-muted uppercase font-bold block pl-1">
+              Visual Preview
+            </span>
+            <div 
+              className="cert-scaler-wrapper rounded-2xl overflow-hidden border border-border-dark bg-[#0F0F11] p-1.5 shadow-inner"
+              style={{
+                "--cert-scale": scale,
+                height: `${540 * scale}px`
+              } as any}
+            >
+              <Certificate
+                candidateName={result.candidateName}
+                assessmentTitle={result.assessmentTitle}
+                certificateNumber={result.certificateNumber}
+                score={result.score}
+                grade={result.grade}
+                elapsedMinutes={result.elapsedMinutes}
+                level={result.level}
+                issueDate={result.issueDate}
+                qrCodeBase64={result.qrCodeBase64}
+              />
             </div>
           </div>
         </div>

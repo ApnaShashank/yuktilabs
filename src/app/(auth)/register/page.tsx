@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useState } from "react";
-import { registerUser } from "@/app/actions/auth";
+import React, { useState, useEffect } from "react";
+import { registerUser, loginWithGoogleAction } from "@/app/actions/auth";
 import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 import { ShieldCheck, GithubLogo, GoogleLogo, ArrowRight, Spinner } from "@phosphor-icons/react";
@@ -10,6 +10,52 @@ export default function RegisterPage() {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+
+  const handleGoogleSignIn = async (response: any) => {
+    setError(null);
+    setLoading(true);
+    try {
+      const res = await loginWithGoogleAction(response.credential);
+      if (res?.error) {
+        setError(res.error);
+        setLoading(false);
+      } else {
+        router.push("/dashboard");
+        router.refresh();
+      }
+    } catch (err: any) {
+      setError(err.message || "An unexpected error occurred during Google Sign-in.");
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    // Inject Google Identity Services client script
+    const script = document.createElement("script");
+    script.src = "https://accounts.google.com/gsi/client";
+    script.async = true;
+    script.defer = true;
+    document.body.appendChild(script);
+
+    script.onload = () => {
+      const g = (window as any).google;
+      if (g) {
+        g.accounts.id.initialize({
+          client_id: "327790112628-fr4ur7jd2dnim02lumn3h7m55bh189i7.apps.googleusercontent.com",
+          callback: handleGoogleSignIn,
+        });
+
+        g.accounts.id.renderButton(
+          document.getElementById("google-signup-btn"),
+          { theme: "outline", size: "large", width: 384, text: "signup_with" }
+        );
+      }
+    };
+
+    return () => {
+      document.body.removeChild(script);
+    };
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -137,20 +183,17 @@ export default function RegisterPage() {
             </span>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="space-y-3 flex flex-col items-center w-full">
+            {/* Google Sign-in Official Button Container */}
+            <div id="google-signup-btn" className="w-full flex justify-center overflow-hidden rounded-xl"></div>
+
             <button
-              onClick={() => alert("Social authentication integration is mocked. Please use Email/Password.")}
-              className="py-2.5 rounded-xl border border-border-dark bg-surface text-neutral-900 font-bold text-xs flex items-center justify-center gap-2 hover:border-accent/40 hover:bg-card transition-all"
-            >
-              <GoogleLogo size={16} />
-              <span>Google</span>
-            </button>
-            <button
-              onClick={() => alert("Social authentication integration is mocked. Please use Email/Password.")}
-              className="py-2.5 rounded-xl border border-border-dark bg-surface text-neutral-900 font-bold text-xs flex items-center justify-center gap-2 hover:border-accent/40 hover:bg-card transition-all"
+              type="button"
+              onClick={() => alert("GitHub authentication is not configured. Please use Google or Email/Password.")}
+              className="w-full py-2.5 rounded-xl border border-border-dark bg-surface text-neutral-900 font-bold text-xs flex items-center justify-center gap-2 hover:border-accent/40 hover:bg-card transition-all cursor-pointer"
             >
               <GithubLogo size={16} />
-              <span>GitHub</span>
+              <span>Continue with GitHub</span>
             </button>
           </div>
         </div>

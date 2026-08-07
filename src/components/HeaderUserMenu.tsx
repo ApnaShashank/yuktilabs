@@ -3,6 +3,7 @@
 import React, { useState, useRef, useEffect } from "react";
 import Link from "next/link";
 import { User, Gear, SignOut, Shield, CaretDown, Trophy } from "@phosphor-icons/react";
+import { logoutUser } from "@/app/actions/auth";
 
 interface HeaderUserMenuProps {
   name: string;
@@ -10,7 +11,7 @@ interface HeaderUserMenuProps {
   xp: number;
   avatar: string;
   isAdmin: boolean;
-  logoutAction: () => Promise<void>;
+  logoutAction?: () => Promise<void>;
 }
 
 export default function HeaderUserMenu({
@@ -99,16 +100,17 @@ export default function HeaderUserMenu({
 
           {/* Logout Action */}
           <div className="pt-2 border-t border-border-dark">
-            <form action={logoutAction}>
-              <button
-                type="submit"
-                onClick={() => setOpen(false)}
-                className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold text-danger hover:bg-danger/5 transition-colors text-left cursor-pointer"
-              >
-                <SignOut size={16} />
-                <span>Log Out</span>
-              </button>
-            </form>
+            <button
+              type="button"
+              onClick={async () => {
+                setOpen(false);
+                await logoutUser();
+              }}
+              className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold text-danger hover:bg-danger/5 transition-colors text-left cursor-pointer"
+            >
+              <SignOut size={16} />
+              <span>Log Out</span>
+            </button>
           </div>
 
         </div>

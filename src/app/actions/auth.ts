@@ -219,3 +219,139 @@ export async function checkAuthSession() {
   const session = await getSession();
   return { isLoggedIn: !!session };
 }
+
+async function verifyGoogleIdToken(idToken: string) {
+  try {
+    const res = await fetch(`https://oauth2.googleapis.com/tokeninfo?id_token=${idToken}`);
+    if (!res.ok) {
+      console.error("[GOOGLE AUTH] Token validation request failed");
+      return null;
+    }
+    const payload = await res.json();
+    
+    // Verify client ID
+    const clientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID || "327790112628-fr4ur7jd2dnim02lumn3h7m55bh189i7.apps.googleusercontent.com";
+    if (payload.aud !== clientId) {
+      console.error("[GOOGLE AUTH] Client ID (aud) mismatch:", payload.aud, "expected:", clientId);
+      return null;
+    }
+    
+    // Verify issuer
+    if (payload.iss !== "accounts.google.com" && payload.iss !== "https://accounts.google.com") {
+      console.error("[GOOGLE AUTH] Issuer mismatch:", payload.iss);
+      return null;
+    }
+    
+    // Verify expiration
+    const now = Math.floor(Date.now() / 1000);
+    if (Number(payload.exp) < now) {
+      console.error("[GOOGLE AUTH] Token expired");
+      return null;
+    }
+    
+    return {
+      email: payload.email,
+      name: payload.name,
+      picture: payload.picture,
+      googleId: payload.sub,
+    };
+  } catch (err) {
+    console.error("[GOOGLE AUTH] Verification error:", err);
+    return null;
+  }
+}
+
+export async function loginWithGoogleAction(credential: string) {
+  if (!credential) {
+    return { error: "Google credentials are required" };
+  }
+
+  try {
+    const payload = await verifyGoogleIdToken(credential);
+    if (!payload) {
+      return { error: "Failed to verify Google credentials" };
+    }
+
+    const { db } = await connectToDatabase();
+    
+    // Check if user exists
+    let user = await db.collection("users").findOne({ email: payload.email.toLowerCase() });
+    
+    if (user) {
+      // User exists - update login date, streak, and googleId
+      const today = new Date();
+      const lastLogin = user.profile?.lastLoginDate ? new Date(user.profile.lastLoginDate) : today;
+      
+      const msPerDay = 1000 * 60 * 60 * 24;
+      const todayMidnight = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime();
+      const lastLoginMidnight = new Date(lastLogin.getFullYear(), lastLogin.getMonth(), lastLogin.getDate()).getTime();
+      const diffDays = Math.floor((todayMidnight - lastLoginMidnight) / msPerDay);
+
+      let newStreak = user.profile?.streak || 1;
+      let xpReward = 0;
+
+      if (diffDays === 0) {
+        newStreak = newStreak;
+      } else if (diffDays === 1) {
+        newStreak += 1;
+        xpReward = 50; // daily streak bonus XP
+      } else {
+        newStreak = 1;
+      }
+
+      await db.collection("users").updateOne(
+        { _id: user._id },
+        {
+          $set: {
+            "profile.lastLoginDate": today,
+            "profile.streak": newStreak,
+            googleId: payload.googleId,
+          },
+          $inc: {
+            "profile.xp": xpReward,
+          },
+        }
+      );
+
+      // Create session
+      const token = signToken({
+        userId: user._id.toString(),
+        email: user.email,
+        role: user.role || "user",
+      });
+      await setSessionCookie(token);
+      return { success: true };
+    } else {
+      // User doesn't exist - register a new user
+      const newUser = {
+        name: payload.name,
+        email: payload.email.toLowerCase(),
+        passwordHash: "", // Google accounts have no local password
+        googleId: payload.googleId,
+        role: "user",
+        createdAt: new Date(),
+        profile: {
+          avatarUrl: payload.picture || `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(payload.name)}`,
+          bio: "Skill assessment candidate at YuktiLabs.",
+          xp: 100, // starting XP
+          streak: 1, // starting streak
+          lastLoginDate: new Date(),
+        },
+      };
+
+      const result = await db.collection("users").insertOne(newUser);
+      const userId = result.insertedId.toString();
+
+      // Create session
+      const token = signToken({
+        userId,
+        email: newUser.email,
+        role: newUser.role,
+      });
+      await setSessionCookie(token);
+      return { success: true };
+    }
+  } catch (err: any) {
+    return { error: err.message || "An unexpected error occurred during Google sign-in" };
+  }
+}

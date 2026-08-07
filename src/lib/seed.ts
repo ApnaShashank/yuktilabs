@@ -309,17 +309,22 @@ export async function seedDatabase(db: Db) {
     await db.collection("assessments").deleteMany({});
     await db.collection("questions").deleteMany({});
 
+    // Clone arrays to prevent in-place mutation of _id by the MongoDB driver in memory
+    const categoriesToInsert = JSON.parse(JSON.stringify(CATEGORIES_LIST));
+    const assessmentsToInsert = JSON.parse(JSON.stringify(DEFAULT_ASSESSMENTS));
+    const questionsToInsert = JSON.parse(JSON.stringify(QUESTIONS_BANK));
+
     // 1. Seed Categories
     console.log("[SEED] Inserting 50+ categories...");
-    await db.collection("categories").insertMany(CATEGORIES_LIST);
+    await db.collection("categories").insertMany(categoriesToInsert);
 
     // 2. Seed Assessments
     console.log("[SEED] Inserting assessments...");
-    await db.collection("assessments").insertMany(DEFAULT_ASSESSMENTS);
+    await db.collection("assessments").insertMany(assessmentsToInsert);
 
     // 3. Seed Questions
     console.log("[SEED] Inserting questions...");
-    await db.collection("questions").insertMany(QUESTIONS_BANK);
+    await db.collection("questions").insertMany(questionsToInsert);
     console.log("[SEED] Completed seeding database successfully!");
   } catch (error) {
     console.error("[SEED] Error seeding database:", error);

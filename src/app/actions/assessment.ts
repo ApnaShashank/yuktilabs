@@ -801,6 +801,42 @@ export async function verifyCertificateAction(id: string) {
   const { db } = await connectToDatabase();
   const cert = await db.collection("certificates").findOne({ certificateNumber: id.trim() });
   if (!cert) return null;
+
+  // Load level and elapsed time for exact rendering of the Certificate component
+  const [assess, attempt] = await Promise.all([
+    db.collection("assessments").findOne({ slug: cert.assessmentSlug }),
+    cert.attemptId
+      ? db
+          .collection("attempts")
+          .findOne({ _id: new ObjectId(cert.attemptId) })
+          .catch(() => null)
+      : Promise.resolve(null),
+  ]);
+
+  const level = assess?.difficulty || "All Levels";
+  let elapsedMinutes = 15;
+  if (attempt && attempt.startedAt && attempt.submittedAt) {
+    const diffMs =
+      new Date(attempt.submittedAt).getTime() -
+      new Date(attempt.startedAt).getTime();
+    elapsedMinutes = Math.max(1, Math.round(diffMs / 60000));
+  }
+
+  // Pre-fetch QR code server-side as base64 to avoid client-side CORS issues
+  const verifyUrl = `https://yuktilabskills.vercel.app/verify?id=${cert.certificateNumber}`;
+  const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=96x96&data=${encodeURIComponent(verifyUrl)}&format=png&color=1a1a1a&bgcolor=ffffff`;
+  let qrCodeBase64 = "";
+  try {
+    const qrRes = await fetch(qrUrl);
+    if (qrRes.ok) {
+      const arrayBuffer = await qrRes.arrayBuffer();
+      const buffer = Buffer.from(arrayBuffer);
+      qrCodeBase64 = `data:image/png;base64,${buffer.toString("base64")}`;
+    }
+  } catch (e) {
+    console.error("Failed to fetch QR code server-side in verifyCertificateAction:", e);
+  }
+
   return {
     candidateName: cert.candidateName,
     assessmentTitle: cert.assessmentTitle,
@@ -810,6 +846,10 @@ export async function verifyCertificateAction(id: string) {
     status: cert.status || "active",
     digitalSignature: cert.digitalSignature,
     verificationUrl: cert.verificationUrl,
+    elapsedMinutes,
+    level,
+    certificateNumber: cert.certificateNumber,
+    qrCodeBase64
   };
 }
 
@@ -912,4 +952,76 @@ export async function checkEnrollmentAction(slug: string) {
   });
 
   return { enrolled: !!existing };
+}
+
+export async function saveCertificateImageAction(certificateId: string, base64Image: string) {
+  const session = await getSession();
+  if (!session) return { error: "Unauthorized" };
+
+  if (!certificateId || !base64Image) {
+    return { error: "Certificate ID and image data are required" };
+  }
+
+  try {
+    const { db } = await connectToDatabase();
+    
+    // Check if certificate exists
+    const cert = await db.collection("certificates").findOne({ certificateNumber: certificateId });
+    if (!cert) {
+      return { error: "Certificate not found" };
+    }
+
+    // Owner validation
+    if (cert.userId !== session.userId && session.role !== "admin") {
+      return { error: "Unauthorized" };
+    }
+
+    // Return current image URL if already uploaded
+    if (cert.certificateImageUrl) {
+      return { success: true, url: cert.certificateImageUrl };
+    }
+
+    const privateKey = process.env.IMAGEKIT_PRIVATE_KEY;
+    if (!privateKey) {
+      console.error("[IMAGEKIT] Private key is missing in env!");
+      return { error: "ImageKit credentials are not configured on the server." };
+    }
+
+    const authHeader = "Basic " + Buffer.from(privateKey + ":").toString("base64");
+    const uploadUrl = "https://upload.imagekit.io/api/v1/files/upload";
+
+    const formData = new FormData();
+    formData.append("file", base64Image); // data:image/png;base64,...
+    formData.append("fileName", `YuktiLabs-Certificate-${certificateId}.png`);
+    formData.append("useUniqueFileName", "false");
+    formData.append("folder", "/certificates");
+
+    const response = await fetch(uploadUrl, {
+      method: "POST",
+      headers: {
+        Authorization: authHeader,
+      },
+      body: formData,
+    });
+
+    if (!response.ok) {
+      const errText = await response.text();
+      console.error("[IMAGEKIT] Upload failed:", errText);
+      return { error: "Failed to upload image to ImageKit server." };
+    }
+
+    const resData = await response.json();
+    const imageUrl = resData.url;
+
+    // Update MongoDB record
+    await db.collection("certificates").updateOne(
+      { certificateNumber: certificateId },
+      { $set: { certificateImageUrl: imageUrl } }
+    );
+
+    return { success: true, url: imageUrl };
+  } catch (err: any) {
+    console.error("[IMAGEKIT] Error in saveCertificateImageAction:", err);
+    return { error: err.message || "An unexpected error occurred during image storage." };
+  }
 }
