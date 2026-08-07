@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { List, X, Flame, Trophy, MagnifyingGlass, CaretDown } from "@phosphor-icons/react";
+import { List, X, Flame, Trophy, MagnifyingGlass, CaretDown, User, Certificate, ChartBar } from "@phosphor-icons/react";
 import Link from "next/link";
 
 interface NavbarProps {
@@ -133,70 +133,130 @@ export default function Navbar({
           </div>
 
           {/* Mobile Menu Toggle Button */}
-          <button
-            onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-            className="md:hidden p-2 rounded-lg text-muted hover:text-neutral-900 focus:outline-none"
-            aria-label="Toggle Navigation Menu"
-          >
-            {mobileMenuOpen ? <X size={28} /> : <List size={28} />}
-          </button>
+          <div className="md:hidden flex items-center">
+            {/* CSS styles for custom hamburger animation */}
+            <style dangerouslySetInnerHTML={{ __html: `
+              .nav-hamburger {
+                cursor: pointer;
+                display: block;
+              }
+
+              .nav-hamburger input {
+                display: none;
+              }
+
+              .nav-hamburger svg {
+                height: 2.2em;
+                width: 2.2em;
+                display: block;
+                transition: transform 600ms cubic-bezier(0.4, 0, 0.2, 1);
+              }
+
+              .nav-line {
+                fill: none;
+                stroke: #111827; /* Neutral-900 color to match navbar theme */
+                stroke-linecap: round;
+                stroke-linejoin: round;
+                stroke-width: 3;
+                transition: stroke-dasharray 600ms cubic-bezier(0.4, 0, 0.2, 1),
+                            stroke-dashoffset 600ms cubic-bezier(0.4, 0, 0.2, 1);
+              }
+
+              .nav-line-top-bottom {
+                stroke-dasharray: 12 63;
+              }
+
+              .nav-hamburger input:checked + svg {
+                transform: rotate(-45deg);
+              }
+
+              .nav-hamburger input:checked + svg .nav-line-top-bottom {
+                stroke-dasharray: 20 300;
+                stroke-dashoffset: -32.42;
+              }
+            ` }} />
+
+            <label className="nav-hamburger" aria-label="Toggle Navigation Menu">
+              <input
+                type="checkbox"
+                checked={mobileMenuOpen}
+                onChange={() => setMobileMenuOpen(!mobileMenuOpen)}
+              />
+              <svg viewBox="0 0 32 32">
+                <path
+                  className="nav-line nav-line-top-bottom"
+                  d="M27 10 13 10C10.8 10 9 8.2 9 6 9 3.5 10.8 2 13 2 15.2 2 17 3.8 17 6L17 26C17 28.2 18.8 30 21 30 23.2 30 25 28.2 25 26 25 23.8 23.2 22 21 22L7 22"
+                ></path>
+                <path className="nav-line" d="M7 16 27 16"></path>
+              </svg>
+            </label>
+          </div>
         </div>
       </div>
 
       {/* Mobile Drawer Menu */}
       {mobileMenuOpen && (
-        <div className="md:hidden bg-surface border-b border-border-dark px-4 pt-4 pb-6 space-y-4">
-          
-          {/* Mobile Streak & XP Stats */}
-          <div className="flex items-center justify-around pb-3 border-b border-border-dark">
-            <div className="flex items-center gap-1 text-xs font-bold">
-              <Flame size={14} className="text-orange-500 fill-orange-500" />
-              <span>12 Days</span>
-            </div>
-            <div className="flex items-center gap-1 text-xs font-bold">
-              <Trophy size={14} className="text-muted" />
-              <span>250 XP</span>
-            </div>
-          </div>
-
-          {/* Mobile Search Box */}
-          <form onSubmit={handleSearchSubmit} className="relative flex items-center">
-            <input
-              type="text"
-              value={searchVal}
-              onChange={(e) => setSearchVal(e.target.value)}
-              placeholder="Search Certificate..."
-              className="w-full pl-10 pr-4 py-2.5 text-sm rounded-xl bg-dark border border-border-dark text-neutral-900 focus:outline-none"
-            />
-            <MagnifyingGlass size={16} className="absolute left-3.5 text-muted" />
-          </form>
-
-          {/* Mobile dropdown representation */}
-          <div className="space-y-2 pt-2">
-            <h5 className="text-[10px] font-mono font-bold text-muted uppercase px-3">Certificates</h5>
-            <div className="grid grid-cols-2 gap-2 text-xs font-medium text-neutral-900 px-3">
-              <button onClick={() => { setMobileMenuOpen(false); handleDropdownClick("assessments"); }} className="text-left py-1 hover:text-accent">Languages</button>
-              <button onClick={() => { setMobileMenuOpen(false); handleDropdownClick("assessments"); }} className="text-left py-1 hover:text-accent">Developers</button>
-            </div>
-          </div>
-
-          <div className="pt-2 flex flex-col gap-3">
+        <div className="absolute top-full left-0 right-0 md:hidden bg-card border-b border-border-dark px-4 py-6 space-y-4 animate-in slide-in-from-top duration-250 shadow-xl z-50">
+          <div className="flex flex-col space-y-2">
             {isLoggedIn ? (
-              <Link
-                href="/dashboard"
-                onClick={() => setMobileMenuOpen(false)}
-                className="w-full py-2.5 rounded-xl bg-accent text-white font-bold text-sm hover:bg-accent-hover transition-all text-center block"
-              >
-                Dashboard
-              </Link>
+              <>
+                <Link
+                  href="/dashboard/certificates"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="flex items-center gap-3 px-4 py-3 rounded-2xl bg-surface border border-border-dark text-neutral-800 font-bold text-sm hover:text-accent hover:border-accent/40 transition-all"
+                >
+                  <Certificate size={18} className="text-accent" />
+                  <span>Certificates</span>
+                </Link>
+
+                <Link
+                  href="/dashboard/leaderboard"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="flex items-center gap-3 px-4 py-3 rounded-2xl bg-surface border border-border-dark text-neutral-800 font-bold text-sm hover:text-accent hover:border-accent/40 transition-all"
+                >
+                  <Trophy size={18} className="text-accent" />
+                  <span>Leaderboard</span>
+                </Link>
+
+                <Link
+                  href="/dashboard/profile"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="flex items-center gap-3 px-4 py-3 rounded-2xl bg-surface border border-border-dark text-neutral-800 font-bold text-sm hover:text-accent hover:border-accent/40 transition-all"
+                >
+                  <User size={18} className="text-accent" />
+                  <span>Profile</span>
+                </Link>
+
+                <Link
+                  href="/dashboard"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="flex items-center gap-3 px-4 py-3 rounded-2xl bg-surface border border-border-dark text-neutral-800 font-bold text-sm hover:text-accent hover:border-accent/40 transition-all"
+                >
+                  <ChartBar size={18} className="text-accent" />
+                  <span>Dashboard Overview</span>
+                </Link>
+              </>
             ) : (
-              <Link
-                href="/login"
-                onClick={() => setMobileMenuOpen(false)}
-                className="w-full py-2.5 rounded-xl bg-accent text-white font-bold text-sm hover:bg-accent-hover transition-all text-center block"
-              >
-                Login
-              </Link>
+              <>
+                <Link
+                  href="/verify"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="flex items-center gap-3 px-4 py-3 rounded-2xl bg-surface border border-border-dark text-neutral-800 font-bold text-sm hover:text-accent hover:border-accent/40 transition-all"
+                >
+                  <Certificate size={18} className="text-accent" />
+                  <span>Verify Certificate</span>
+                </Link>
+                
+                <div className="pt-2">
+                  <Link
+                    href="/login"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="w-full py-3 rounded-2xl bg-accent text-white font-extrabold text-sm hover:bg-accent-hover transition-all text-center block uppercase tracking-wider"
+                  >
+                    Login to Account
+                  </Link>
+                </div>
+              </>
             )}
           </div>
         </div>

@@ -68,7 +68,7 @@ export default function Hero({ onOpenVerifyModal, isLoggedIn }: HeroProps) {
 
         {/* Description */}
         <p className="text-sm sm:text-base text-muted max-w-2xl leading-relaxed mb-6 sm:mb-8">
-          Skip endless 40-hour lecture videos. YuktiLabs lets engineers, developers, and AI specialists show their skills and earn certificates directly through proctored, timed assessments.
+          No classes or video lectures. YuktiLabs lets engineers, developers, and AI specialists show their skills and earn certificates directly through proctored, timed assessments.
         </p>
 
         {/* CTAs */}

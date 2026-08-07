@@ -20,6 +20,7 @@ export default function CertificateActions({ certificateId }: CertificateActions
   const router = useRouter();
   const [exporting, setExporting] = useState<"png" | "jpg" | "pdf" | null>(null);
   const [copied, setCopied] = useState(false);
+  const [downloadingPng, setDownloadingPng] = useState(false);
 
   const handlePrint = () => {
     window.print();
@@ -190,6 +191,225 @@ export default function CertificateActions({ certificateId }: CertificateActions
 
   return (
     <>
+      {/* ═══════════════ Custom Uiverse Download Button Styling ═══════════════ */}
+      <style dangerouslySetInnerHTML={{ __html: `
+        .uiverse-download-wrapper {
+          display: flex;
+          justify-content: center;
+          align-items: center;
+        }
+
+        .uiverse-label {
+          background-color: rgba(255, 77, 0, 0.03);
+          border: 2px solid #FF4D00;
+          display: flex;
+          align-items: center;
+          border-radius: 50px;
+          width: 172px;
+          height: 44px;
+          cursor: pointer;
+          transition: all 0.4s ease;
+          padding: 3px;
+          position: relative;
+          user-select: none;
+        }
+
+        .uiverse-label::before {
+          content: "";
+          position: absolute;
+          top: 0;
+          bottom: 0;
+          left: 0;
+          right: 0;
+          background-color: #FF4D00;
+          width: 6px;
+          height: 6px;
+          transition: all 0.4s ease;
+          border-radius: 100%;
+          margin: auto;
+          opacity: 0;
+          visibility: hidden;
+        }
+
+        .uiverse-label .uiverse-input {
+          display: none;
+        }
+
+        .uiverse-label .uiverse-title {
+          font-size: 11px;
+          font-weight: 800;
+          text-transform: uppercase;
+          letter-spacing: 0.05em;
+          color: #FF4D00;
+          transition: all 0.4s ease;
+          position: absolute;
+          right: 20px;
+          top: 50%;
+          transform: translateY(-50%);
+          text-align: center;
+        }
+
+        .uiverse-label .uiverse-title:last-child {
+          opacity: 0;
+          visibility: hidden;
+          color: rgb(34, 197, 94);
+        }
+
+        .uiverse-label .uiverse-circle {
+          height: 34px;
+          width: 34px;
+          border-radius: 50%;
+          background-color: #FF4D00;
+          display: flex;
+          justify-content: center;
+          align-items: center;
+          transition: all 0.4s ease;
+          position: relative;
+          box-shadow: 0 0 0 0 rgba(255, 77, 0, 0.2);
+          overflow: hidden;
+          z-index: 2;
+        }
+
+        .uiverse-label .uiverse-circle .uiverse-icon {
+          color: #fff;
+          width: 16px;
+          height: 16px;
+          position: absolute;
+          top: 50%;
+          left: 50%;
+          transform: translate(-50%, -50%);
+          transition: all 0.4s ease;
+        }
+
+        .uiverse-label .uiverse-circle .uiverse-square {
+          aspect-ratio: 1;
+          width: 10px;
+          border-radius: 1.5px;
+          background-color: #fff;
+          opacity: 0;
+          visibility: hidden;
+          position: absolute;
+          top: 50%;
+          left: 50%;
+          transform: translate(-50%, -50%);
+          transition: all 0.4s ease;
+        }
+
+        .uiverse-label .uiverse-circle::before {
+          content: "";
+          position: absolute;
+          left: 0;
+          top: 0;
+          background-color: #CC3D00;
+          width: 100%;
+          height: 0;
+          transition: all 0.4s ease;
+        }
+
+        .uiverse-label:has(.uiverse-input:checked) {
+          width: 44px;
+          animation: uiverse-installed 0.4s ease 3.5s forwards;
+        }
+
+        .uiverse-label:has(.uiverse-input:checked)::before {
+          animation: uiverse-rotate 3s ease-in-out 0.4s forwards;
+        }
+
+        .uiverse-label .uiverse-input:checked + .uiverse-circle {
+          animation:
+            uiverse-pulse 1s forwards,
+            uiverse-circleDelete 0.2s ease 3.5s forwards;
+          rotate: 180deg;
+        }
+
+        .uiverse-label .uiverse-input:checked + .uiverse-circle::before {
+          animation: uiverse-installing 3s ease-in-out forwards;
+        }
+
+        .uiverse-label .uiverse-input:checked + .uiverse-circle .uiverse-icon {
+          opacity: 0;
+          visibility: hidden;
+        }
+
+        .uiverse-label .uiverse-input:checked ~ .uiverse-circle .uiverse-square {
+          opacity: 1;
+          visibility: visible;
+        }
+
+        .uiverse-label .uiverse-input:checked ~ .uiverse-title {
+          opacity: 0;
+          visibility: hidden;
+        }
+
+        .uiverse-label .uiverse-input:checked ~ .uiverse-title:last-child {
+          animation: uiverse-showInstalledMessage 0.4s ease 3.5s forwards;
+        }
+
+        @keyframes uiverse-pulse {
+          0% {
+            scale: 0.95;
+            box-shadow: 0 0 0 0 rgba(255, 77, 0, 0.7);
+          }
+          70% {
+            scale: 1;
+            box-shadow: 0 0 0 12px rgba(255, 77, 0, 0);
+          }
+          100% {
+            scale: 0.95;
+            box-shadow: 0 0 0 0 rgba(255, 77, 0, 0);
+          }
+        }
+
+        @keyframes uiverse-installing {
+          from {
+            height: 0;
+          }
+          to {
+            height: 100%;
+          }
+        }
+
+        @keyframes uiverse-rotate {
+          0% {
+            transform: rotate(-90deg) translate(21px) rotate(0);
+            opacity: 1;
+            visibility: visible;
+          }
+          99% {
+            transform: rotate(270deg) translate(21px) rotate(270deg);
+            opacity: 1;
+            visibility: visible;
+          }
+          100% {
+            opacity: 0;
+            visibility: hidden;
+          }
+        }
+
+        @keyframes uiverse-installed {
+          100% {
+            width: 152px;
+            border-color: rgb(34, 197, 94);
+            background-color: rgba(34, 197, 94, 0.05);
+          }
+        }
+
+        @keyframes uiverse-circleDelete {
+          100% {
+            opacity: 0;
+            visibility: hidden;
+          }
+        }
+
+        @keyframes uiverse-showInstalledMessage {
+          100% {
+            opacity: 1;
+            visibility: visible;
+            right: 50px;
+          }
+        }
+      ` }} />
+
       {/* ═══════════════ MOBILE LAYOUT (< md) ═══════════════ */}
       <div className="md:hidden bg-card border border-border-dark rounded-3xl p-4 relative z-20 print:hidden shadow-lg space-y-3">
         
@@ -228,17 +448,52 @@ export default function CertificateActions({ certificateId }: CertificateActions
         </div>
 
         {/* Row 3: JPG + Download PNG */}
-        <div className="flex gap-2">
+        <div className="flex gap-2 items-center justify-between">
           <button onClick={() => handleDownloadImage("jpg")} disabled={!!exporting}
-            className="flex-1 flex items-center justify-center gap-2 py-3 rounded-2xl bg-surface border border-border-dark text-neutral-700 font-extrabold text-xs hover:border-accent/40 transition-all cursor-pointer disabled:opacity-50">
+            className="flex-1 flex items-center justify-center gap-2 py-3 rounded-2xl bg-surface border border-border-dark text-neutral-700 font-extrabold text-xs hover:border-accent/40 transition-all cursor-pointer disabled:opacity-50"
+            style={{ height: "44px" }}
+          >
             {exporting === "jpg" ? <Spinner size={14} className="animate-spin" /> : <DownloadSimple size={14} />}
             <span>JPG</span>
           </button>
-          <button onClick={() => handleDownloadImage("png")} disabled={!!exporting}
-            className="flex-[2] flex items-center justify-center gap-2 py-3 rounded-2xl bg-[#FF4C00] text-white font-extrabold text-xs hover:bg-orange-600 active:scale-[0.98] transition-all cursor-pointer disabled:opacity-60 shadow-md">
-            {exporting === "png" ? <Spinner size={14} className="animate-spin" /> : <DownloadSimple size={14} weight="bold" />}
-            <span>{exporting === "png" ? "Generating…" : "Download Certificate"}</span>
-          </button>
+          
+          <div className="flex-[1.5] flex justify-end">
+            <label className="uiverse-label">
+              <input 
+                type="checkbox" 
+                className="uiverse-input" 
+                checked={downloadingPng} 
+                onChange={() => {}}
+                onClick={() => {
+                  if (!exporting) {
+                    setDownloadingPng(true);
+                    handleDownloadImage("png");
+                    setTimeout(() => setDownloadingPng(false), 6000);
+                  }
+                }}
+              />
+              <span className="uiverse-circle">
+                <svg
+                  className="uiverse-icon"
+                  aria-hidden="true"
+                  xmlns="http://www.w3.org/2000/svg"
+                  fill="none"
+                  viewBox="0 0 24 24"
+                >
+                  <path
+                    stroke="currentColor"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth="2.5"
+                    d="M12 19V5m0 14-4-4m4 4 4-4"
+                  ></path>
+                </svg>
+                <div className="uiverse-square"></div>
+              </span>
+              <p className="uiverse-title">Download</p>
+              <p className="uiverse-title">Saved!</p>
+            </label>
+          </div>
         </div>
       </div>
 
@@ -281,11 +536,44 @@ export default function CertificateActions({ certificateId }: CertificateActions
             {exporting === "pdf" ? <Spinner size={15} className="animate-spin" /> : <FilePdf size={15} />}
             <span>PDF</span>
           </button>
-          <button onClick={() => handleDownloadImage("png")} disabled={!!exporting}
-            className="flex items-center gap-2 px-5 py-2.5 rounded-2xl bg-[#FF4C00] text-white font-extrabold text-xs hover:bg-orange-600 transition-all cursor-pointer shadow-glow-sm disabled:opacity-60">
-            {exporting === "png" ? <Spinner size={15} className="animate-spin" /> : <DownloadSimple size={15} weight="bold" />}
-            <span>{exporting === "png" ? "Generating PNG..." : "Download Certificate"}</span>
-          </button>
+          
+          <div className="pl-1">
+            <label className="uiverse-label">
+              <input 
+                type="checkbox" 
+                className="uiverse-input" 
+                checked={downloadingPng} 
+                onChange={() => {}}
+                onClick={() => {
+                  if (!exporting) {
+                    setDownloadingPng(true);
+                    handleDownloadImage("png");
+                    setTimeout(() => setDownloadingPng(false), 6000);
+                  }
+                }}
+              />
+              <span className="uiverse-circle">
+                <svg
+                  className="uiverse-icon"
+                  aria-hidden="true"
+                  xmlns="http://www.w3.org/2000/svg"
+                  fill="none"
+                  viewBox="0 0 24 24"
+                >
+                  <path
+                    stroke="currentColor"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth="2.5"
+                    d="M12 19V5m0 14-4-4m4 4 4-4"
+                  ></path>
+                </svg>
+                <div className="uiverse-square"></div>
+              </span>
+              <p className="uiverse-title">Download</p>
+              <p className="uiverse-title">Saved!</p>
+            </label>
+          </div>
         </div>
       </div>
     </>
