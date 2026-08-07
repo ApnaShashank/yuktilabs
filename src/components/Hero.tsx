@@ -30,7 +30,7 @@ export default function Hero({ onOpenVerifyModal, isLoggedIn }: HeroProps) {
     <section
       onMouseMove={handleMouseMove}
       onMouseLeave={handleMouseLeave}
-      className="relative pt-20 pb-28 lg:pt-28 lg:pb-36 overflow-hidden bg-grid-pattern border-b border-border-dark"
+      className="relative min-h-[calc(100dvh-5rem)] flex flex-col justify-center py-8 sm:py-20 lg:py-28 overflow-hidden bg-grid-pattern border-b border-border-dark"
     >
       {/* Background Interactive Ambient Gradient Mesh (behind the grid lines for faint organic depth) */}
       <div className="absolute inset-0 pointer-events-none overflow-hidden z-0">
@@ -51,28 +51,28 @@ export default function Hero({ onOpenVerifyModal, isLoggedIn }: HeroProps) {
         ></div>
       </div>
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10 flex flex-col items-center justify-center text-center">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10 flex flex-col items-center justify-center text-center w-full">
         
         {/* Main Headings */}
-        <div className="space-y-4 max-w-4xl mb-6">
-          <h1 className="font-heading font-extrabold text-[24px] xs:text-[28px] sm:text-6xl lg:text-7xl tracking-tight sm:tracking-normal leading-[1.12] text-neutral-900">
+        <div className="space-y-4 max-w-4xl mb-4 sm:mb-6">
+          <h1 className="font-heading font-extrabold text-[7vw] sm:text-6xl lg:text-7xl tracking-tight sm:tracking-normal leading-[1.12] text-neutral-900">
             <span className="block whitespace-nowrap">PROVE YOUR SKILLS.</span>
             <span className="block text-accent mt-2 whitespace-nowrap">
               NOT YOUR ATTENDANCE.
             </span>
           </h1>
-          <p className="font-heading font-semibold text-sm sm:text-lg md:text-xl text-muted tracking-tight whitespace-nowrap sm:whitespace-normal">
+          <p className="font-heading font-semibold text-sm sm:text-lg md:text-xl text-muted tracking-tight">
             Show Your Skills & Earn Certificates That Matter.
           </p>
         </div>
 
         {/* Description */}
-        <p className="text-sm sm:text-base text-muted max-w-2xl leading-relaxed mb-8">
+        <p className="text-sm sm:text-base text-muted max-w-2xl leading-relaxed mb-6 sm:mb-8">
           Skip endless 40-hour lecture videos. YuktiLabs lets engineers, developers, and AI specialists show their skills and earn certificates directly through proctored, timed assessments.
         </p>
 
         {/* CTAs */}
-        <div className="flex justify-center w-full mb-12">
+        <div className="flex justify-center w-full mb-8 sm:mb-12">
           {isLoggedIn ? (
             <Link
               href="/dashboard"
@@ -82,37 +82,46 @@ export default function Hero({ onOpenVerifyModal, isLoggedIn }: HeroProps) {
               <ArrowRight size={18} className="group-hover:translate-x-1 transition-transform" />
             </Link>
           ) : (
-            <a
-              href="#assessments"
+            <Link
+              href="/login"
               className="w-full sm:w-auto px-10 py-4 rounded-2xl bg-accent text-white font-extrabold text-base hover:bg-accent-hover transition-all duration-300 hover:shadow-glow-md flex items-center justify-center gap-2 group text-center"
             >
               <span>Get Started</span>
               <ArrowRight size={18} className="group-hover:translate-x-1 transition-transform" />
-            </a>
+            </Link>
           )}
         </div>
 
         {/* Trust Indicators */}
-        <div className="pt-8 border-t border-border-dark flex flex-row flex-nowrap items-center justify-center gap-3 sm:gap-12 text-[9px] sm:text-xs font-mono font-bold uppercase text-muted w-full max-w-3xl whitespace-nowrap">
-          <div className="flex items-center gap-1.5 shrink-0">
-            <div className="w-5 h-5 rounded-full bg-accent/10 flex items-center justify-center text-accent">
-              <Check size={12} weight="bold" />
+        <div className="pt-6 border-t border-border-dark w-full max-w-3xl">
+          <div className="grid grid-cols-2 gap-3 sm:flex sm:flex-row sm:items-center sm:justify-between bg-surface/80 backdrop-blur-xs border border-border-dark rounded-2xl py-3 px-4 sm:px-6 w-full text-[10px] sm:text-xs font-mono font-bold uppercase text-muted">
+            <div className="flex items-center gap-1.5 shrink-0 justify-start sm:justify-center">
+              <div className="w-4.5 h-4.5 sm:w-5 sm:h-5 rounded-full bg-accent/10 flex items-center justify-center text-accent shrink-0">
+                <Check size={10} weight="bold" className="sm:scale-120" />
+              </div>
+              <span>Instant Results</span>
             </div>
-            <span>Instant Results</span>
-          </div>
 
-          <div className="flex items-center gap-1.5 shrink-0">
-            <div className="w-5 h-5 rounded-full bg-accent/10 flex items-center justify-center text-accent">
-              <QrCode size={14} />
+            <div className="flex items-center gap-1.5 shrink-0 justify-start sm:justify-center">
+              <div className="w-4.5 h-4.5 sm:w-5 sm:h-5 rounded-full bg-accent/10 flex items-center justify-center text-accent shrink-0">
+                <QrCode size={11} className="sm:scale-120" />
+              </div>
+              <span>QR Verification</span>
             </div>
-            <span>QR Certificate Lookup</span>
-          </div>
 
-          <div className="flex items-center gap-1.5 shrink-0">
-            <div className="w-5 h-5 rounded-full bg-accent/10 flex items-center justify-center text-accent">
-              <Timer size={14} />
+            <div className="flex items-center gap-1.5 shrink-0 justify-start sm:justify-center">
+              <div className="w-4.5 h-4.5 sm:w-5 sm:h-5 rounded-full bg-accent/10 flex items-center justify-center text-accent shrink-0">
+                <Timer size={11} className="sm:scale-120" />
+              </div>
+              <span>Timed Tests</span>
             </div>
-            <span>Timed Assessments</span>
+
+            <div className="flex items-center gap-1.5 shrink-0 justify-start sm:justify-center">
+              <div className="w-4.5 h-4.5 sm:w-5 sm:h-5 rounded-full bg-accent/10 flex items-center justify-center text-accent shrink-0">
+                <ShieldCheck size={11} className="sm:scale-120" />
+              </div>
+              <span>Secure Seals</span>
+            </div>
           </div>
         </div>
 

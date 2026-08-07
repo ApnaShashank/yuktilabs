@@ -68,6 +68,15 @@ export default async function CertificateViewerPage({
       {/* Print-only global styles */}
       <style>{`
         @import url('https://fonts.googleapis.com/css2?family=Dancing+Script:wght@700&display=swap');
+        .cert-scaler-wrapper {
+          --cert-scale: clamp(0.3, calc((100vw - 32px) / 960), 1);
+          width: 100%;
+          height: calc(540px * var(--cert-scale));
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          overflow: hidden;
+        }
         @media print {
           @page {
             size: landscape;
@@ -86,6 +95,7 @@ export default async function CertificateViewerPage({
             padding: 0 !important;
             display: flex !important;
             flex-direction: row !important;
+            transform: none !important;
           }
         }
       `}</style>
@@ -95,12 +105,20 @@ export default async function CertificateViewerPage({
         {/* Back Button */}
         <CertificateActions certificateId={certificateId} />
 
-        {/* Certificate Card */}
-        <div
-          id="printable-certificate"
-          className="bg-white border border-neutral-200 rounded-3xl shadow-2xl flex flex-row items-stretch overflow-hidden"
-          style={{ minHeight: "480px", printColorAdjust: "exact", WebkitPrintColorAdjust: "exact" }}
-        >
+        {/* Certificate Card Container for Dynamic Auto-Scaling on Mobile */}
+        <div className="cert-scaler-wrapper">
+          <div
+            id="printable-certificate"
+            className="bg-white border border-neutral-200 rounded-3xl shadow-2xl flex flex-row items-stretch overflow-hidden shrink-0"
+            style={{
+              width: "960px",
+              height: "540px",
+              transform: "scale(var(--cert-scale))",
+              transformOrigin: "center center",
+              printColorAdjust: "exact",
+              WebkitPrintColorAdjust: "exact"
+            }}
+          >
           {/* LEFT ORANGE COLUMN */}
           <div
             className="w-15 flex flex-col items-center justify-center py-5 text-white relative shrink-0"
@@ -265,14 +283,15 @@ export default async function CertificateViewerPage({
                   Shashank Gupta
                 </div>
                 <div className="border-t-2 border-[#FF4C00] pt-1.5 min-w-[200px]">
-                  <div className="text-[11px] font-heading font-black text-neutral-900 uppercase tracking-wider">Shashank Gupta</div>
-                  <div className="text-[8px] font-mono font-bold text-neutral-400 uppercase tracking-wider">YuktiLabs Certification Authority</div>
+                  <div className="text-[10px] font-mono font-black text-neutral-900 uppercase tracking-wider">YuktiLabs Certification Authority</div>
+                  <div className="text-[8px] text-neutral-400 font-semibold uppercase tracking-wider">Digitally Issued</div>
                 </div>
               </div>
             </div>
 
           </div>
         </div>
+      </div>
 
       </div>
     </main>

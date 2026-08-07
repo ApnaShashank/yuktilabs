@@ -14,7 +14,6 @@ import FaqAccordion from "@/components/FaqAccordion";
 import FinalCta from "@/components/FinalCta";
 import Footer from "@/components/Footer";
 import CertificateVerifyModal from "@/components/CertificateVerifyModal";
-import MobileNav from "@/components/MobileNav";
 import { checkAuthSession } from "@/app/actions/auth";
 
 export default function Home() {
@@ -68,7 +67,6 @@ export default function Home() {
         initialCertId={verifyCertId}
       />
       
-      <MobileNav />
     </main>
   );
 }
