@@ -4,6 +4,7 @@ import { connectToDatabase } from "@/lib/db";
 import { getSession } from "@/lib/auth";
 import { ObjectId } from "mongodb";
 import crypto from "crypto";
+import { evaluateWrittenAnswer } from "@/lib/ai/evaluator";
 
 // ─── Assessment Questions Database ──────────────────────────────────────────
 
@@ -640,6 +641,50 @@ function shuffleArray<T>(arr: T[]): T[] {
   return a;
 }
 
+export async function calculateReadiness(db: any, assess: any) {
+  const level = assess.level || (assess.difficulty ? assess.difficulty.toLowerCase() : "beginner");
+  const requiredMcq = assess.mcqRequired || (level === "beginner" ? 5 : level === "intermediate" ? 10 : 15);
+  const requiredWritten = assess.writtenRequired || (level === "beginner" ? 5 : level === "intermediate" ? 7 : 10);
+  
+  const mcqQuestions = await db.collection("questions").find({
+    assessmentSlug: assess.slug,
+    enabled: { $ne: false },
+    type: { $ne: "written" }
+  }).toArray();
+  
+  const writtenQuestions = await db.collection("questions").find({
+    assessmentSlug: assess.slug,
+    enabled: { $ne: false },
+    type: "written"
+  }).toArray();
+
+  const availableMcq = mcqQuestions.length;
+  const availableWritten = writtenQuestions.length;
+
+  const totalRequired = requiredMcq + requiredWritten;
+  const totalAvailable = availableMcq + availableWritten;
+
+  let readinessStatus: "READY" | "INCOMPLETE" | "LOCKED" = "LOCKED";
+  if (availableMcq >= requiredMcq && availableWritten >= requiredWritten) {
+    readinessStatus = "READY";
+  } else if (totalAvailable > 0) {
+    readinessStatus = "INCOMPLETE";
+  } else {
+    readinessStatus = "LOCKED";
+  }
+
+  return {
+    requiredMcq,
+    availableMcq,
+    requiredWritten,
+    availableWritten,
+    totalRequired,
+    totalAvailable,
+    readinessStatus,
+    comingSoon: readinessStatus !== "READY"
+  };
+}
+
 // Shuffle options within a question (preserving correct answer reference)
 function shuffleQuestionOptions(questions: any[]): any[] {
   return questions.map((q) => {
@@ -653,6 +698,25 @@ function shuffleQuestionOptions(questions: any[]): any[] {
 
 export async function getAssessmentQuestions(slug: string) {
   const { db } = await connectToDatabase();
+  const session = await getSession();
+
+  if (session) {
+    const activeAttempt = await db.collection("attempts").findOne({
+      userId: session.userId,
+      assessmentSlug: slug,
+      submittedAt: null
+    });
+    if (activeAttempt && activeAttempt.questionIds && activeAttempt.questionIds.length > 0) {
+      const attemptQuestions = await db.collection("questions")
+        .find({ id: { $in: activeAttempt.questionIds }, assessmentSlug: slug })
+        .toArray();
+      const serialized = JSON.parse(JSON.stringify(attemptQuestions));
+      // Sort by the original questionIds order
+      serialized.sort((a: any, b: any) => activeAttempt.questionIds.indexOf(a.id) - activeAttempt.questionIds.indexOf(b.id));
+      return shuffleQuestionOptions(serialized);
+    }
+  }
+
   const dbQuestions = await db.collection("questions")
     .find({ assessmentSlug: slug, enabled: { $ne: false } })
     .toArray();
@@ -683,16 +747,43 @@ export async function createAttempt(slug: string) {
 
   const { db } = await connectToDatabase();
   const assess = await db.collection("assessments").findOne({ slug });
+  if (!assess) throw new Error("Assessment not found");
+
+  const readiness = await calculateReadiness(db, assess);
+  if (readiness.readinessStatus !== "READY") {
+    throw new Error("This assessment is not available yet (Coming Soon)");
+  }
+
+  // Fetch all enabled questions for this assessment
+  const allQuestions = await db.collection("questions")
+    .find({ assessmentSlug: slug, enabled: { $ne: false } })
+    .toArray();
+
+  let questionIds: string[] = [];
+  if (allQuestions.length > 0) {
+    const mcqs = allQuestions.filter(q => q.type !== "written");
+    const writtens = allQuestions.filter(q => q.type === "written");
+
+    const reqMcqs = assess.mcqRequired || 5;
+    const reqWrittens = assess.writtenRequired || 5;
+
+    // Shuffle and pick specified counts
+    const selectedMcqs = shuffleArray(mcqs).slice(0, reqMcqs);
+    const selectedWrittens = shuffleArray(writtens).slice(0, reqWrittens);
+
+    questionIds = [...selectedMcqs, ...selectedWrittens].map(q => q.id);
+  }
 
   const newAttempt = {
     userId: session.userId,
     assessmentSlug: slug,
-    assessmentTitle: assess?.title || ASSESSMENT_TITLES[slug] || "Skill Evaluation",
+    assessmentTitle: assess?.title || assess?.name || ASSESSMENT_TITLES[slug] || "Skill Evaluation",
     score: 0,
     passed: false,
     startedAt: new Date(),
     submittedAt: null,
     answers: {},
+    questionIds, // Store selected questions for this attempt
   };
 
   const result = await db.collection("attempts").insertOne(newAttempt);
@@ -707,35 +798,59 @@ export async function submitAttempt(attemptId: string, answers: Record<string, s
 
   const attempt = await db.collection("attempts").findOne({ _id: new ObjectId(attemptId) });
   if (!attempt) throw new Error("Attempt not found");
+  if (attempt.userId !== session.userId) throw new Error("Forbidden");
 
-  let questions = await db.collection("questions")
-    .find({ assessmentSlug: attempt.assessmentSlug, enabled: { $ne: false } })
-    .toArray();
+  // Idempotency check: if already submitted, return saved results
+  if (attempt.submittedAt) {
+    return { passed: attempt.passed, score: attempt.score, pendingEvaluation: attempt.pendingEvaluation };
+  }
+
+  let questions = [];
+  if (attempt.questionIds && attempt.questionIds.length > 0) {
+    questions = await db.collection("questions")
+      .find({ id: { $in: attempt.questionIds }, assessmentSlug: attempt.assessmentSlug })
+      .toArray();
+    questions.sort((a: any, b: any) => attempt.questionIds.indexOf(a.id) - attempt.questionIds.indexOf(b.id));
+  } else {
+    questions = await db.collection("questions")
+      .find({ assessmentSlug: attempt.assessmentSlug, enabled: { $ne: false } })
+      .toArray();
+  }
 
   if (questions.length === 0) {
     questions = ASSESSMENT_QUESTIONS[attempt.assessmentSlug] || FALLBACK_QUESTIONS;
   }
 
-  let correctCount = 0;
-  questions.forEach((q: any) => {
-    const userAnswer = answers[q.id];
-    if (!userAnswer) return;
+  let totalPoints = 0;
+  let anyFailed = false;
 
+  for (const q of questions) {
+    const userAnswer = answers[q.id] || "";
     if (q.type === "written") {
-      const keywords = q.correctAnswer.split(" ").map((k: string) => k.toLowerCase().trim()).filter(Boolean);
-      const userText = userAnswer.toLowerCase();
-      const matchCount = keywords.filter((k: string) => userText.includes(k)).length;
-      if (userAnswer.trim().length > 15 && (keywords.length === 0 || matchCount >= Math.min(2, keywords.length))) {
-        correctCount++;
+      try {
+        const evalResult = await evaluateWrittenAnswer(
+          attemptId,
+          session.userId,
+          attempt.assessmentSlug,
+          q.id,
+          userAnswer
+        );
+        if (evalResult.evaluationStatus === "FAILED" || evalResult.evaluationStatus === "PROCESSING" || evalResult.evaluationStatus === "RETRYING") {
+          anyFailed = true;
+        }
+        totalPoints += (evalResult.finalScore || 0) / 100;
+      } catch (err) {
+        console.error(`[AI EVALUATION] Failed for question ${q.id}:`, err);
+        anyFailed = true;
       }
     } else {
       if (userAnswer.trim().toLowerCase() === q.correctAnswer.trim().toLowerCase()) {
-        correctCount++;
+        totalPoints += 1;
       }
     }
-  });
+  }
 
-  const pct = Math.round((correctCount / questions.length) * 100);
+  const pct = Math.round((totalPoints / questions.length) * 100);
   const passed = pct >= 70;
 
   await db.collection("attempts").updateOne(
@@ -746,19 +861,19 @@ export async function submitAttempt(attemptId: string, answers: Record<string, s
         score: pct,
         passed,
         submittedAt: new Date(),
+        pendingEvaluation: anyFailed
       },
     }
   );
 
-  if (passed) {
-    // Generate cryptographically secure unique certificate number
+  // If successfully graded (no failures) and passed, generate certificate
+  if (passed && !anyFailed) {
     const randomBytes = crypto.randomBytes(6).toString("hex").toUpperCase();
     const year = new Date().getFullYear();
     const certNum = `YUKTI-${year}-${randomBytes}`;
 
     const user = await db.collection("users").findOne({ _id: new ObjectId(session.userId) });
 
-    // Check if certificate already exists for this attempt (idempotency)
     const existingCert = await db.collection("certificates").findOne({ attemptId });
     if (!existingCert) {
       const grade = pct >= 90 ? "A+" : pct >= 80 ? "A" : pct >= 70 ? "B+" : "B";
@@ -794,7 +909,7 @@ export async function submitAttempt(attemptId: string, answers: Record<string, s
     }
   }
 
-  return { passed, score: pct };
+  return { passed, score: pct, pendingEvaluation: anyFailed };
 }
 
 export async function verifyCertificateAction(id: string) {
@@ -855,16 +970,16 @@ export async function verifyCertificateAction(id: string) {
 
 export async function getAssessmentsAction() {
   const { db } = await connectToDatabase();
-  // Only return published assessments for users, except in admin dashboard
-  const assessments = await db.collection("assessments").find({}).toArray();
+  // Return active assessments, calculate readiness dynamically
+  const assessments = await db.collection("assessments").find({ isActive: { $ne: false } }).toArray();
   const serialized = JSON.parse(JSON.stringify(assessments));
   
   for (const assess of serialized) {
-    const qCount = await db.collection("questions").countDocuments({ assessmentSlug: assess.slug, enabled: { $ne: false } });
-    assess.questions = qCount;
-    if (qCount === 0) {
-      assess.comingSoon = true;
-    }
+    const readiness = await calculateReadiness(db, assess);
+    Object.assign(assess, readiness);
+    // Maintain backward compatibility for fields:
+    assess.comingSoon = readiness.comingSoon;
+    assess.questions = readiness.totalAvailable;
   }
   return serialized;
 }
@@ -915,6 +1030,13 @@ export async function enrollInAssessmentAction(slug: string) {
   if (!session) return { error: "Login required to enroll" };
 
   const { db } = await connectToDatabase();
+  const assess = await db.collection("assessments").findOne({ slug });
+  if (!assess) return { error: "Assessment not found" };
+
+  const readiness = await calculateReadiness(db, assess);
+  if (readiness.readinessStatus !== "READY") {
+    return { error: "Enrollment is locked for this certificate (Coming Soon)" };
+  }
   
   const existing = await db.collection("enrollments").findOne({
     userId: session.userId,

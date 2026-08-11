@@ -2,16 +2,6 @@
 
 import React, { useState, useEffect } from "react";
 import {
-  Lightning,
-  Brain,
-  Cpu,
-  CodeBlock,
-  Atom,
-  ShieldCheckered,
-  Cloud,
-  Layout,
-  Database,
-  Palette,
   ArrowRight,
   MagnifyingGlass,
 } from "@phosphor-icons/react";
@@ -21,54 +11,60 @@ import { getAssessmentsAction } from "@/app/actions/assessment";
 interface AssessmentRecord {
   slug: string;
   title: string;
+  name?: string;
+  skill?: string;
   category: string;
+  level: string;
   difficulty: string;
-  duration: number; // in seconds
+  duration: number;
+  durationMinutes: number;
   questions: number;
   comingSoon?: boolean;
   published?: boolean;
   description: string;
+  mcqRequired: number;
+  writtenRequired: number;
 }
 
-const getIcon = (slug: string) => {
-  switch (slug) {
-    case "html-css":
-      return <Layout size={24} />;
-    case "js-dev":
-      return <Lightning size={24} />;
-    case "py-systems":
-      return <CodeBlock size={24} />;
-    case "ai-ml":
-      return <Brain size={24} />;
-    case "cyber-sec":
-      return <ShieldCheckered size={24} />;
-    case "k8s-cloud":
-      return <Cloud size={24} />;
-    case "frontend-path":
-      return <Atom size={24} />;
-    case "backend-path":
-      return <Database size={24} />;
-    default:
-      return <Palette size={24} />;
+const getLevelBadge = (level: string) => {
+  const lvl = level.toLowerCase();
+  if (lvl === "beginner") {
+    return (
+      <span className="px-2 py-0.5 rounded border border-neutral-200 bg-neutral-50 text-[9px] font-mono font-bold tracking-wide uppercase text-neutral-500">
+        Beginner
+      </span>
+    );
+  } else if (lvl === "intermediate") {
+    return (
+      <span className="px-2 py-0.5 rounded border border-accent/20 bg-accent/5 text-[9px] font-mono font-bold tracking-wide uppercase text-accent">
+        Intermediate
+      </span>
+    );
+  } else {
+    return (
+      <span className="px-2 py-0.5 rounded bg-accent text-[9px] font-mono font-bold tracking-wide uppercase text-white shadow-sm">
+        Advanced
+      </span>
+    );
   }
 };
 
-const getBgStyle = (index: number) => {
-  const styles = ["dark", "accent", "light"];
-  return styles[index % styles.length] as "dark" | "accent" | "light";
-};
+interface AssessmentsGridProps {
+  isLandingPage?: boolean;
+}
 
-export default function AssessmentsGrid() {
+export default function AssessmentsGrid({ isLandingPage = false }: AssessmentsGridProps) {
   const [assessments, setAssessments] = useState<AssessmentRecord[]>([]);
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<"all" | "languages" | "developer">("all");
+  const [activeCategory, setActiveCategory] = useState<string>("ALL PROGRAMS");
+  const [activeLevel, setActiveLevel] = useState<string>("All Levels");
   const [searchQuery, setSearchQuery] = useState("");
 
   useEffect(() => {
     async function loadData() {
       try {
         const data = await getAssessmentsAction();
-        // Only show published certificates on the landing page
+        // Users should only see published assessments
         const publishedOnly = data.filter((item: any) => item.published);
         setAssessments(publishedOnly);
       } catch (err) {
@@ -80,27 +76,65 @@ export default function AssessmentsGrid() {
     loadData();
   }, []);
 
-  // Filter based on tab and search query
+  const categoriesList = [
+    "ALL PROGRAMS",
+    "LANGUAGES & WEB",
+    "FRONTEND & UI",
+    "BACKEND & RUNTIME",
+    "AI & DATA",
+    "SECURITY & TOOLS"
+  ];
+
+  const levelsList = [
+    "All Levels",
+    "Beginner",
+    "Intermediate",
+    "Advanced"
+  ];
+
+  const CURATED_SLUGS = [
+    "beginner-html-skills",
+    "advanced-javascript-skills",
+    "intermediate-python-skills",
+    "advanced-react-skills",
+    "beginner-cybersecurity-skills",
+    "advanced-artificial-intelligence-skills"
+  ];
+
+  // Combined filtering logic
   const filteredItems = assessments.filter((item) => {
-    // Determine category group
-    const isDeveloperPath =
-      item.slug.endsWith("-path") ||
-      item.category === "Frontend" ||
-      item.category === "Backend";
-    const group = isDeveloperPath ? "developer" : "languages";
+    if (isLandingPage) {
+      return CURATED_SLUGS.includes(item.slug);
+    }
 
-    const matchesTab = activeTab === "all" || group === activeTab;
-    const matchesSearch =
-      item.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      item.description.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      item.category.toLowerCase().includes(searchQuery.toLowerCase());
+    // 1. Category Filter
+    const matchesCategory = activeCategory === "ALL PROGRAMS" || item.category.toUpperCase() === activeCategory;
 
-    return matchesTab && matchesSearch;
+    // 2. Level Filter
+    const matchesLevel = activeLevel === "All Levels" || item.difficulty.toLowerCase() === activeLevel.toLowerCase();
+
+    // 3. Search Filter
+    const query = searchQuery.toLowerCase().trim();
+    let matchesSearch = true;
+    if (query) {
+      const titleMatch = item.title.toLowerCase().includes(query);
+      const nameMatch = (item.name || "").toLowerCase().includes(query);
+      const skillMatch = (item.skill || "").toLowerCase().includes(query);
+      const categoryMatch = item.category.toLowerCase().includes(query);
+      const levelMatch = item.difficulty.toLowerCase().includes(query);
+      
+      const words = query.split(/\s+/).filter(Boolean);
+      const matchAllWords = words.every(word => 
+        item.title.toLowerCase().includes(word) ||
+        item.description.toLowerCase().includes(word) ||
+        (item.skill || "").toLowerCase().includes(word)
+      );
+
+      matchesSearch = titleMatch || nameMatch || skillMatch || categoryMatch || levelMatch || matchAllWords;
+    }
+
+    return matchesCategory && matchesLevel && matchesSearch;
   });
-
-  const formatDuration = (secs: number) => {
-    return `${Math.round(secs / 60)} Mins`;
-  };
 
   return (
     <section id="assessments" className="py-16 bg-dark border-t border-border-dark">
@@ -120,171 +154,152 @@ export default function AssessmentsGrid() {
         </div>
 
         {/* Filters and Search Bar Container */}
-        <div className="flex flex-col md:flex-row items-center justify-between gap-6 max-w-5xl mx-auto bg-card border border-border-dark p-4 rounded-3xl">
-          {/* Category Tabs Selectors */}
-          <div className="flex flex-wrap justify-center gap-2">
-            {[
-              { id: "all", label: "All Programs" },
-              { id: "languages", label: "Languages & Tech" },
-              { id: "developer", label: "Developer Paths" },
-            ].map((tab) => (
-              <button
-                key={tab.id}
-                onClick={() => setActiveTab(tab.id as any)}
-                className={`px-5 py-2 rounded-full text-xs font-bold uppercase border transition-all cursor-pointer ${
-                  activeTab === tab.id
-                    ? "bg-accent border-accent text-white"
-                    : "bg-surface border-border-dark text-muted hover:border-accent/40"
-                }`}
-              >
-                {tab.label}
-              </button>
-            ))}
-          </div>
+        {!isLandingPage && (
+          <div className="flex flex-col gap-6 max-w-6xl mx-auto bg-card border border-border-dark p-6 rounded-3xl">
+            {/* Category Tabs Selectors */}
+            <div className="flex flex-col gap-4">
+              <span className="text-[10px] font-mono font-bold text-muted uppercase text-left">Filter by Category</span>
+              <div className="flex flex-wrap gap-2 overflow-x-auto pb-1">
+                {categoriesList.map((category) => (
+                  <button
+                    key={category}
+                    onClick={() => setActiveCategory(category)}
+                    className={`px-4 py-2 rounded-full text-[10px] font-mono font-bold uppercase border transition-all cursor-pointer whitespace-nowrap ${
+                      activeCategory === category
+                        ? "bg-accent border-accent text-white"
+                        : "bg-surface border-border-dark text-muted hover:border-accent/40"
+                    }`}
+                  >
+                    {category}
+                  </button>
+                ))}
+              </div>
+            </div>
 
-          {/* Search Box */}
-          <div className="relative w-full md:w-72">
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search evaluations..."
-              className="w-full pl-10 pr-4 py-2.5 text-xs rounded-xl bg-surface border border-border-dark text-neutral-900 focus:outline-none focus:border-accent font-medium transition-all"
-            />
-            <MagnifyingGlass size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted" />
+            <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-6 pt-4 border-t border-border-dark/60">
+              {/* Level Selector */}
+              <div className="flex flex-col gap-2 text-left">
+                <span className="text-[10px] font-mono font-bold text-muted uppercase">Select Level</span>
+                <div className="flex flex-wrap gap-2">
+                  {levelsList.map((level) => (
+                    <button
+                      key={level}
+                      onClick={() => setActiveLevel(level)}
+                      className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                        activeLevel === level
+                          ? "bg-accent text-white"
+                          : "bg-surface border border-border-dark text-muted hover:border-accent/40"
+                      }`}
+                    >
+                      {level}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Search Box */}
+              <div className="flex flex-col gap-2 text-left w-full md:w-72">
+                <span className="text-[10px] font-mono font-bold text-muted uppercase">Search catalog</span>
+                <div className="relative">
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Search certificate, skill, category..."
+                    className="w-full pl-10 pr-4 py-2.5 text-xs rounded-xl bg-surface border border-border-dark text-neutral-900 focus:outline-none focus:border-accent font-medium transition-all"
+                  />
+                  <MagnifyingGlass size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted" />
+                </div>
+              </div>
+            </div>
           </div>
-        </div>
+        )}
 
         {loading ? (
           /* Shimmer Loading State */
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6 max-w-6xl mx-auto">
             {[...Array(4)].map((_, i) => (
-              <div key={i} className="bg-card border border-border-dark rounded-3xl p-6 h-40 animate-pulse space-y-4">
-                <div className="h-4 w-20 bg-surface rounded" />
+              <div key={i} className="bg-card border border-border-dark rounded-3xl p-6 h-48 animate-pulse space-y-4">
+                <div className="flex justify-between">
+                  <div className="h-4 w-20 bg-surface rounded" />
+                  <div className="h-4 w-16 bg-surface rounded" />
+                </div>
                 <div className="h-6 w-3/4 bg-surface rounded" />
                 <div className="h-4 w-full bg-surface rounded" />
+                <div className="h-4 w-1/2 bg-surface rounded" />
               </div>
             ))}
           </div>
         ) : (
           /* 2-Column Grid Layout of Certificate Program Cards */
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6 max-w-6xl mx-auto">
-            {filteredItems.map((item, idx) => {
-              const bgStyle = getBgStyle(idx);
-              const isComingSoon = item.comingSoon || item.questions === 0;
+            {filteredItems.map((item) => {
+              const isComingSoon = item.comingSoon;
 
-              // Render Cards based on design layout styles
-              if (bgStyle === "accent" && !isComingSoon) {
-                return (
-                  <Link
-                    href={`/assessment/${item.slug}`}
-                    key={item.slug}
-                    className="bg-accent rounded-3xl p-6 text-white flex items-center justify-between gap-6 cursor-pointer hover:scale-[1.005] hover:shadow-glow transition-all"
-                  >
-                    <div className="space-y-3 text-left min-w-0">
-                      <span className="px-2 py-0.5 rounded bg-black/10 text-[9px] font-mono font-bold tracking-wide uppercase text-white">
-                        {item.category}
+              return (
+                <div
+                  key={item.slug}
+                  className="bg-card border border-border-dark rounded-3xl p-6 text-neutral-900 flex flex-col justify-between gap-6 transition-all hover:scale-[1.002] hover:border-accent/40 text-left"
+                >
+                  <div className="space-y-4">
+                    {/* Header: Skill & Level Badge */}
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="px-2.5 py-0.5 rounded bg-surface border border-border-dark text-[9px] font-mono font-bold tracking-wide uppercase text-neutral-600">
+                        {item.skill || item.category}
                       </span>
-                      <h3 className="font-heading font-extrabold text-xl sm:text-2xl tracking-tight leading-none uppercase text-white truncate">
-                        {item.title}
-                      </h3>
-                      <p className="text-xs text-white/95 leading-relaxed truncate font-medium">
-                        {item.description}
-                      </p>
-                      <div className="flex items-center gap-3 pt-2 text-[10px] font-mono text-white/80 font-bold uppercase">
-                        <span>{formatDuration(item.duration)}</span>
-                        <span>•</span>
-                        <span>{item.questions} Questions</span>
-                        <span>•</span>
-                        <span>{item.difficulty}</span>
-                      </div>
-                    </div>
-                    <div className="w-12 h-12 bg-white/10 rounded-2xl flex items-center justify-center text-white shrink-0">
-                      {getIcon(item.slug)}
-                    </div>
-                  </Link>
-                );
-              }
-
-              if (bgStyle === "light" || isComingSoon) {
-                return (
-                  <div
-                    key={item.slug}
-                    className={`bg-surface rounded-3xl p-6 text-neutral-900 border border-border-dark flex items-center justify-between gap-6 ${
-                      isComingSoon ? "opacity-75 cursor-not-allowed" : "cursor-pointer hover:scale-[1.005]"
-                    } transition-all`}
-                  >
-                    <div className="space-y-3 text-left min-w-0">
-                      <div className="flex items-center gap-2">
-                        <span className="px-2 py-0.5 rounded bg-black/5 text-[9px] font-mono font-bold tracking-wide uppercase text-neutral-900">
-                          {item.category}
-                        </span>
-                        {isComingSoon && (
-                          <span className="px-2 py-0.5 rounded bg-amber-500/10 border border-amber-500/20 text-[9px] font-mono font-bold tracking-wide uppercase text-amber-600 animate-pulse">
-                            Coming Soon
-                          </span>
-                        )}
-                      </div>
-                      <h3 className="font-heading font-extrabold text-xl sm:text-2xl tracking-tight leading-none uppercase text-neutral-900 truncate">
-                        {item.title}
-                      </h3>
-                      <p className="text-xs text-muted leading-relaxed truncate">
-                        {item.description}
-                      </p>
-                      <div className="flex items-center gap-3 pt-2 text-[10px] font-mono text-muted font-bold uppercase">
-                        <span>{formatDuration(item.duration)}</span>
-                        <span>•</span>
-                        <span>{isComingSoon ? "0" : item.questions} Questions</span>
-                        <span>•</span>
-                        <span>{item.difficulty}</span>
-                      </div>
+                      {getLevelBadge(item.level || item.difficulty)}
                     </div>
                     
-                    {isComingSoon ? (
-                      <span className="px-3 py-1.5 rounded-xl border border-border-dark text-[10px] font-mono font-bold text-muted uppercase shrink-0">
-                        Pending
-                      </span>
-                    ) : (
-                      <Link
-                        href={`/assessment/${item.slug}`}
-                        className="w-12 h-12 bg-card border border-border-dark rounded-2xl flex items-center justify-center text-neutral-900 hover:text-accent hover:border-accent/40 shrink-0 transition-colors"
-                      >
-                        <ArrowRight size={20} weight="bold" />
-                      </Link>
-                    )}
-                  </div>
-                );
-              }
+                    {/* Title & Desc */}
+                    <div className="space-y-2">
+                      <h3 className="font-heading font-extrabold text-lg sm:text-xl tracking-tight leading-snug uppercase text-neutral-900">
+                        {item.title || item.name}
+                      </h3>
+                      <p className="text-xs text-muted leading-relaxed font-medium">
+                        {item.description}
+                      </p>
+                    </div>
 
-              // Default Dark layout card style
-              return (
-                <Link
-                  href={`/assessment/${item.slug}`}
-                  key={item.slug}
-                  className="bg-card border border-border-dark rounded-3xl p-6 flex items-center justify-between gap-6 cursor-pointer hover:border-accent/40 hover:scale-[1.005] transition-all"
-                >
-                  <div className="space-y-3 text-left min-w-0">
-                    <span className="px-2 py-0.5 rounded bg-surface border border-border-dark text-accent text-[9px] font-mono font-bold tracking-wide uppercase">
-                      {item.category}
-                    </span>
-                    <h3 className="font-heading font-extrabold text-xl sm:text-2xl tracking-tight leading-none text-neutral-900 uppercase truncate">
-                      {item.title}
-                    </h3>
-                    <p className="text-xs text-muted leading-relaxed truncate">
-                      {item.description}
-                    </p>
-                    <div className="flex items-center gap-3 pt-2 text-[10px] font-mono text-muted font-bold uppercase">
-                      <span>{formatDuration(item.duration)}</span>
+                    {/* Question structure & duration metadata */}
+                    <div className="flex items-center gap-3 pt-2 text-[10px] font-mono text-muted font-bold uppercase border-t border-border-dark/60">
+                      <span>{item.mcqRequired} MCQ</span>
                       <span>•</span>
-                      <span>{item.questions} Questions</span>
+                      <span>{item.writtenRequired} Written</span>
                       <span>•</span>
-                      <span>{item.difficulty}</span>
+                      <span>{item.durationMinutes} Min</span>
                     </div>
                   </div>
-                  <div className="w-12 h-12 bg-surface border border-border-dark rounded-2xl flex items-center justify-center text-accent shrink-0">
-                    {getIcon(item.slug)}
+
+                  {/* Actions */}
+                  <div className="flex items-center justify-between pt-2">
+                    {isComingSoon ? (
+                      <>
+                        <span className="text-[10px] font-mono text-amber-600 font-bold uppercase bg-amber-500/10 border border-amber-500/20 px-2.5 py-1 rounded-xl">
+                          Coming Soon
+                        </span>
+                        <button
+                          disabled
+                          className="px-4 py-2 rounded-xl bg-neutral-100 border border-border-dark text-[10px] font-mono font-bold text-muted uppercase cursor-not-allowed"
+                        >
+                          Coming Soon
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <span className="text-[10px] font-mono text-success font-bold uppercase bg-success/10 border border-success/20 px-2.5 py-1 rounded-xl">
+                          Ready
+                        </span>
+                        <Link
+                          href={`/assessment/${item.slug}`}
+                          className="px-4 py-2 rounded-xl bg-accent text-white font-bold text-xs hover:bg-accent-hover transition-colors flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <span>Start Assessment</span>
+                          <ArrowRight size={12} weight="bold" />
+                        </Link>
+                      </>
+                    )}
                   </div>
-                </Link>
+                </div>
               );
             })}
           </div>
@@ -298,11 +313,21 @@ export default function AssessmentsGrid() {
               No Programs Match Filters
             </h4>
             <p className="text-xs text-muted max-w-xs mx-auto">
-              We couldn&apos;t find any published evaluations matching your exact keywords. Try modifying your search query.
+              We couldn&apos;t find any published evaluations matching your exact keywords. Try modifying your filters or search query.
             </p>
           </div>
         )}
 
+        {isLandingPage && (
+          <div className="flex justify-center pt-8">
+            <Link
+              href="/dashboard/assessments"
+              className="px-8 py-3.5 rounded-2xl bg-accent text-white font-extrabold text-sm hover:bg-accent-hover transition-colors shadow-md uppercase font-mono tracking-wider"
+            >
+              Explore All Certificates
+            </Link>
+          </div>
+        )}
       </div>
     </section>
   );

@@ -12,6 +12,7 @@
     "@phosphor-icons/react": "^2.1.10",
     "bcryptjs": "^3.0.3",
     "framer-motion": "^13.0.0",
+    "groq-sdk": "^1.5.0",
     "html-to-image": "^1.11.13",
     "html2canvas": "^1.4.1",
     "jose": "^6.2.8",

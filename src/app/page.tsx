@@ -52,7 +52,7 @@ export default function Home() {
       <Hero onOpenVerifyModal={openVerifyModal} isLoggedIn={isLoggedIn} />
       <Dashboard onOpenVerifyModalWithId={openVerifyModalWithId} />
       <Metrics />
-      <AssessmentsGrid />
+      <AssessmentsGrid isLandingPage={true} />
       <CertificateShowcase onOpenVerifyModal={openVerifyModal} />
       <MascotShare />
       <Leaderboard />

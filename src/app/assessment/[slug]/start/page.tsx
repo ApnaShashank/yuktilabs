@@ -302,7 +302,39 @@ export default function AssessmentEnginePage() {
 
   const handleManualSubmit = () => setShowSubmitModal(true);
 
+  const getWordLimits = (q: any) => {
+    let min = q.minWords;
+    let max = q.maxWords;
+    if (min !== undefined && min !== null && max !== undefined && max !== null) {
+      return { min, max };
+    }
+
+    const s = slug.toLowerCase();
+    let level = "beginner";
+    if (s.includes("-intermediate-") || s.includes("intermediate")) level = "intermediate";
+    else if (s.includes("-advanced-") || s.includes("advanced")) level = "advanced";
+
+    const defaultMin = level === "advanced" ? 50 : level === "intermediate" ? 30 : 20;
+    const defaultMax = level === "advanced" ? 200 : level === "intermediate" ? 150 : 100;
+
+    return {
+      min: min !== undefined && min !== null ? min : defaultMin,
+      max: max !== undefined && max !== null ? max : defaultMax
+    };
+  };
+
   const handleAnswerSelect = async (questionId: string, value: string) => {
+    const q = questions.find(item => item.id === questionId);
+    if (q && q.type === "written") {
+      const { max } = getWordLimits(q);
+      const words = value.trim().replace(/[\s\t\r\n]+/g, " ").split(" ").filter(Boolean);
+      if (words.length > max) {
+        const prevVal = answers[questionId] || "";
+        if (value.length > prevVal.length) {
+          return;
+        }
+      }
+    }
     const updated = { ...answers, [questionId]: value };
     setAnswers(updated);
     if (attemptId) {
@@ -473,20 +505,41 @@ export default function AssessmentEnginePage() {
 
               {/* Answer Options */}
               <div className="space-y-3 pt-2">
-                {currentQuestion?.type === "written" ? (
-                  <div className="space-y-3">
-                    <label htmlFor="written-answer" className="text-xs font-mono font-bold uppercase text-muted">
-                      Type your written answer response below
-                    </label>
-                    <textarea
-                      id="written-answer"
-                      value={answers[currentQuestion.id] || ""}
-                      onChange={(e) => handleAnswerSelect(currentQuestion.id, e.target.value)}
-                      placeholder="Provide a detailed explanation answering the question prompt. Enter your text here..."
-                      className="w-full min-h-45 p-4 text-sm rounded-2xl bg-surface border border-border-dark text-neutral-900 focus:outline-none focus:border-accent font-medium leading-relaxed resize-y"
-                    />
-                  </div>
-                ) : (
+                {currentQuestion?.type === "written" ? (() => {
+                  const { min: qMin, max: qMax } = getWordLimits(currentQuestion);
+                  const userText = answers[currentQuestion.id] || "";
+                  const wordCount = userText.trim().replace(/[\s\t\r\n]+/g, " ").split(" ").filter(Boolean).length;
+                  const wordsRemaining = Math.max(0, qMax - wordCount);
+                  const isBelowMin = wordCount > 0 && wordCount < qMin;
+
+                  return (
+                    <div className="space-y-3">
+                      <label htmlFor="written-answer" className="text-xs font-mono font-bold uppercase text-muted">
+                        Type your written answer response below
+                      </label>
+                      <textarea
+                        id="written-answer"
+                        value={answers[currentQuestion.id] || ""}
+                        onChange={(e) => handleAnswerSelect(currentQuestion.id, e.target.value)}
+                        placeholder="Provide a detailed explanation answering the question prompt. Enter your text here..."
+                        className="w-full min-h-45 p-4 text-sm rounded-2xl bg-surface border border-border-dark text-neutral-900 focus:outline-none focus:border-accent font-medium leading-relaxed resize-y"
+                      />
+                      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center text-xs text-muted mt-1 font-mono gap-1.5">
+                        <span>{wordCount} / {qMax} words ({wordsRemaining} remaining)</span>
+                        {wordCount >= qMax && (
+                          <span className="text-danger font-bold bg-danger/10 px-2 py-0.5 rounded">
+                            Maximum {qMax} words allowed for this answer.
+                          </span>
+                        )}
+                        {isBelowMin && (
+                          <span className="text-amber-600 font-bold bg-amber-500/10 px-2 py-0.5 rounded">
+                            Your answer is too short. Please provide at least {qMin} words.
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })() : (
                   <div className="grid grid-cols-1 gap-3">
                     {currentQuestion?.options.map((option: string) => {
                       const isSelected = answers[currentQuestion.id] === option;

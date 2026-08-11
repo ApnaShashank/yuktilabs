@@ -61,6 +61,18 @@ export default function AdminContainer() {
   const [selectedQuestionAssess, setSelectedQuestionAssess] = useState("");
   const [selectedQuestionType, setSelectedQuestionType] = useState("");
 
+  const [viewingCertificateSlug, setViewingCertificateSlug] = useState<string | null>(null);
+  const [questionTab, setQuestionTab] = useState<"mcq" | "written">("mcq");
+  const [questionSubSearch, setQuestionSubSearch] = useState("");
+  const [showAddTypeSelect, setShowAddTypeSelect] = useState(false);
+  const [duplicationWarning, setDuplicationWarning] = useState<string | null>(null);
+  const [deletingQuestionId, setDeletingQuestionId] = useState<string | null>(null);
+
+  const [certSearchQuery, setCertSearchQuery] = useState("");
+  const [certFilterCategory, setCertFilterCategory] = useState("All");
+  const [certFilterLevel, setCertFilterLevel] = useState("All");
+  const [certFilterStatus, setCertFilterStatus] = useState("All");
+
   const refreshData = async () => {
     setLoading(true);
     try {
@@ -115,6 +127,20 @@ export default function AdminContainer() {
         .map((s) => s.trim())
         .filter(Boolean);
     }
+    if (editingQuestion.type === "written") {
+      if (typeof editingQuestion.expectedConcepts === "string") {
+        editingQuestion.expectedConcepts = (editingQuestion.expectedConcepts as string)
+          .split(",")
+          .map((s) => s.trim())
+          .filter(Boolean);
+      }
+      if (typeof editingQuestion.mustMention === "string") {
+        editingQuestion.mustMention = (editingQuestion.mustMention as string)
+          .split(",")
+          .map((s) => s.trim())
+          .filter(Boolean);
+      }
+    }
     await saveQuestionAction(editingQuestion);
     setEditingQuestion(null);
     refreshData();
@@ -129,6 +155,14 @@ export default function AdminContainer() {
 
   const handleDuplicateQuestion = async (id: string) => {
     await duplicateQuestionAction(id);
+    refreshData();
+  };
+
+  const handleDuplicate = async (q: any, reqCount: number, currCount: number) => {
+    if (currCount >= reqCount) {
+      setDuplicationWarning(`Note: Duplicating this question will exceed the required count of ${reqCount} questions for this level.`);
+    }
+    await duplicateQuestionAction(q._id);
     refreshData();
   };
 
@@ -208,6 +242,27 @@ export default function AdminContainer() {
           <div className="space-y-6">
             <h2 className="font-heading font-extrabold text-xl text-neutral-900 uppercase">Dashboard Metrics</h2>
             
+            {/* Certificate Readiness Overview */}
+            <div className="bg-card border border-border-dark rounded-3xl p-6 space-y-4">
+              <h4 className="font-heading font-bold text-sm text-neutral-900 uppercase text-left">Certificate Readiness Overview</h4>
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-7 gap-4">
+                {[
+                  { label: "Total Certs", val: stats.totalCertsCount || 60 },
+                  { label: "Published", val: stats.publishedCertsCount || 0 },
+                  { label: "Ready", val: stats.readyCount || 0, color: "text-success" },
+                  { label: "Incomplete", val: stats.incompleteCount || 0, color: "text-amber-600" },
+                  { label: "Locked", val: stats.lockedCount || 0, color: "text-neutral-400" },
+                  { label: "Total MCQs", val: stats.totalMcqQuestions || 0 },
+                  { label: "Total Written", val: stats.totalWrittenQuestions || 0 }
+                ].map((s) => (
+                  <div key={s.label} className="bg-surface border border-border-dark rounded-xl p-3 text-center">
+                    <span className="text-[8px] font-mono font-bold text-muted uppercase block">{s.label}</span>
+                    <h5 className={`font-heading font-extrabold text-lg mt-1 ${s.color || "text-neutral-900"}`}>{s.val}</h5>
+                  </div>
+                ))}
+              </div>
+            </div>
+
             {/* Stat Counters Grid */}
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
               {[
@@ -398,7 +453,7 @@ export default function AdminContainer() {
                     <input
                       type="text"
                       required
-                      value={editingAssessment.title}
+                      value={editingAssessment.title || ""}
                       onChange={(e) => setEditingAssessment({ ...editingAssessment, title: e.target.value })}
                       className="w-full px-4 py-2 rounded-xl border border-border-dark bg-surface text-xs focus:outline-none"
                     />
@@ -417,7 +472,7 @@ export default function AdminContainer() {
                   <div className="space-y-1.5">
                     <label className="text-xs font-mono font-bold uppercase text-muted">Category</label>
                     <select
-                      value={editingAssessment.category}
+                      value={editingAssessment.category || ""}
                       onChange={(e) => setEditingAssessment({ ...editingAssessment, category: e.target.value })}
                       className="w-full px-4 py-2.5 rounded-xl border border-border-dark bg-surface text-xs focus:outline-none font-medium"
                     >
@@ -429,7 +484,7 @@ export default function AdminContainer() {
                   <div className="space-y-1.5">
                     <label className="text-xs font-mono font-bold uppercase text-muted">Difficulty</label>
                     <select
-                      value={editingAssessment.difficulty}
+                      value={editingAssessment.difficulty || "Beginner"}
                       onChange={(e) => setEditingAssessment({ ...editingAssessment, difficulty: e.target.value })}
                       className="w-full px-4 py-2.5 rounded-xl border border-border-dark bg-surface text-xs focus:outline-none font-medium"
                     >
@@ -444,8 +499,8 @@ export default function AdminContainer() {
                     <input
                       type="number"
                       required
-                      value={editingAssessment.duration}
-                      onChange={(e) => setEditingAssessment({ ...editingAssessment, duration: parseInt(e.target.value) })}
+                      value={editingAssessment.duration ?? 0}
+                      onChange={(e) => setEditingAssessment({ ...editingAssessment, duration: parseInt(e.target.value) || 0 })}
                       className="w-full px-4 py-2 rounded-xl border border-border-dark bg-surface text-xs focus:outline-none"
                     />
                   </div>
@@ -454,8 +509,8 @@ export default function AdminContainer() {
                     <input
                       type="number"
                       required
-                      value={editingAssessment.passingMarks}
-                      onChange={(e) => setEditingAssessment({ ...editingAssessment, passingMarks: parseInt(e.target.value) })}
+                      value={editingAssessment.passingMarks ?? 70}
+                      onChange={(e) => setEditingAssessment({ ...editingAssessment, passingMarks: parseInt(e.target.value) || 0 })}
                       className="w-full px-4 py-2 rounded-xl border border-border-dark bg-surface text-xs focus:outline-none"
                     />
                   </div>
@@ -464,8 +519,8 @@ export default function AdminContainer() {
                     <input
                       type="number"
                       required
-                      value={editingAssessment.xpReward}
-                      onChange={(e) => setEditingAssessment({ ...editingAssessment, xpReward: parseInt(e.target.value) })}
+                      value={editingAssessment.xpReward ?? 0}
+                      onChange={(e) => setEditingAssessment({ ...editingAssessment, xpReward: parseInt(e.target.value) || 0 })}
                       className="w-full px-4 py-2 rounded-xl border border-border-dark bg-surface text-xs focus:outline-none"
                     />
                   </div>
@@ -484,7 +539,7 @@ export default function AdminContainer() {
                     <textarea
                       required
                       rows={2}
-                      value={editingAssessment.description}
+                      value={editingAssessment.description || ""}
                       onChange={(e) => setEditingAssessment({ ...editingAssessment, description: e.target.value })}
                       className="w-full px-4 py-2 rounded-xl border border-border-dark bg-surface text-xs focus:outline-none"
                     />
@@ -493,7 +548,7 @@ export default function AdminContainer() {
                     <label className="flex items-center gap-2 text-xs font-bold text-neutral-800 cursor-pointer">
                       <input
                         type="checkbox"
-                        checked={editingAssessment.published}
+                        checked={!!editingAssessment.published}
                         onChange={(e) => setEditingAssessment({ ...editingAssessment, published: e.target.checked })}
                       />
                       <span>Published (Enable)</span>
@@ -501,7 +556,7 @@ export default function AdminContainer() {
                     <label className="flex items-center gap-2 text-xs font-bold text-neutral-800 cursor-pointer">
                       <input
                         type="checkbox"
-                        checked={editingAssessment.comingSoon}
+                        checked={!!editingAssessment.comingSoon}
                         onChange={(e) => setEditingAssessment({ ...editingAssessment, comingSoon: e.target.checked })}
                       />
                       <span>Coming Soon</span>
@@ -527,41 +582,108 @@ export default function AdminContainer() {
             )}
 
             {/* List Table */}
-            <div className="bg-card border border-border-dark rounded-3xl overflow-hidden divide-y divide-border-dark">
-              {assessments.map((item) => (
-                <div key={item._id} className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-xs">
-                  <div className="space-y-1">
-                    <div className="flex items-center gap-2">
-                      <h4 className="font-heading font-extrabold text-neutral-900 uppercase">{item.title}</h4>
-                      <span className={`px-2 py-0.5 rounded font-mono text-[8px] font-bold uppercase ${
-                        item.published ? "bg-success/10 text-success" : "bg-neutral-100 text-neutral-500"
-                      }`}>
-                        {item.published ? "Published" : "Disabled"}
-                      </span>
-                      {item.comingSoon && (
-                        <span className="px-2 py-0.5 rounded bg-amber-500/10 text-amber-600 font-mono text-[8px] font-bold uppercase">
-                          Coming Soon
+            <div className="grid grid-cols-1 gap-4">
+              {assessments.map((item) => {
+                const requiredMcq = item.mcqRequired || 5;
+                const availableMcq = item.availableMcq || 0;
+                const requiredWritten = item.writtenRequired || 5;
+                const availableWritten = item.availableWritten || 0;
+                const level = item.level || "beginner";
+                const readiness = item.readinessStatus || "LOCKED";
+                const published = item.published || item.isPublished;
+
+                const progressMcq = Math.min(100, Math.round((availableMcq / requiredMcq) * 100));
+                const progressWritten = Math.min(100, Math.round((availableWritten / requiredWritten) * 100));
+
+                return (
+                  <div key={item._id} className="bg-card border border-border-dark rounded-3xl p-6 space-y-4 hover:border-accent/40 transition-all">
+                    {/* Top Row: Name and Status Badges */}
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-border-dark/60 pb-3">
+                      <div className="text-left">
+                        <h4 className="font-heading font-extrabold text-base text-neutral-900 uppercase leading-tight">
+                          {item.title || item.name}
+                        </h4>
+                        <p className="text-[10px] font-mono text-muted uppercase mt-1">
+                          Skill: {item.skill || "Unknown"} | Category: {item.category}
+                        </p>
+                      </div>
+                      
+                      {/* Status Badges */}
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className={`px-2 py-0.5 rounded font-mono text-[9px] font-bold uppercase ${
+                          readiness === "READY" ? "bg-success/10 text-success" :
+                          readiness === "INCOMPLETE" ? "bg-amber-500/10 text-amber-600" :
+                          "bg-neutral-100 text-neutral-500"
+                        }`}>
+                          {readiness}
                         </span>
-                      )}
+                        <span className={`px-2 py-0.5 rounded font-mono text-[9px] font-bold uppercase ${
+                          published ? "bg-success/15 text-success border border-success/30" : "bg-neutral-100 text-neutral-500 border border-neutral-200"
+                        }`}>
+                          {published ? "Published" : "Unpublished"}
+                        </span>
+                      </div>
                     </div>
-                    <p className="text-[10px] text-muted font-mono uppercase font-bold">Slug: {item.slug} | Category: {item.category}</p>
+
+                    {/* Progress bars & details */}
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 text-xs text-left">
+                      {/* MCQ Progress */}
+                      <div className="space-y-1.5">
+                        <div className="flex justify-between font-mono text-[10px] font-bold uppercase text-neutral-700">
+                          <span>MCQ Questions</span>
+                          <span>{availableMcq} / {requiredMcq} {availableMcq >= requiredMcq ? "✓" : ""}</span>
+                        </div>
+                        <div className="h-2 bg-surface rounded-full overflow-hidden border border-border-dark">
+                          <div className={`h-full rounded-full ${availableMcq >= requiredMcq ? "bg-success" : "bg-accent"}`} style={{ width: `${progressMcq}%` }} />
+                        </div>
+                      </div>
+
+                      {/* Written Progress */}
+                      <div className="space-y-1.5">
+                        <div className="flex justify-between font-mono text-[10px] font-bold uppercase text-neutral-700">
+                          <span>Written Questions</span>
+                          <span>{availableWritten} / {requiredWritten} {availableWritten >= requiredWritten ? "✓" : ""}</span>
+                        </div>
+                        <div className="h-2 bg-surface rounded-full overflow-hidden border border-border-dark">
+                          <div className={`h-full rounded-full ${availableWritten >= requiredWritten ? "bg-success" : "bg-accent"}`} style={{ width: `${progressWritten}%` }} />
+                        </div>
+                      </div>
+
+                      {/* Duration & Level */}
+                      <div className="flex items-center justify-between sm:justify-around bg-surface border border-border-dark p-2 rounded-xl">
+                        <div className="text-center">
+                          <span className="text-[8px] font-mono text-muted uppercase block">Duration</span>
+                          <span className="font-bold text-neutral-900">{Math.round(item.duration / 60)} MIN</span>
+                        </div>
+                        <div className="text-center border-l border-border-dark pl-4">
+                          <span className="text-[8px] font-mono text-muted uppercase block">Level</span>
+                          <span className="font-bold text-neutral-900 uppercase">{level}</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Action Panel */}
+                    <div className="flex justify-end gap-2 pt-2 border-t border-border-dark/60">
+                      <button
+                        onClick={() => setEditingAssessment(item)}
+                        className="px-4 py-2 rounded-xl bg-surface border border-border-dark text-neutral-900 hover:border-accent/40 font-bold text-xs"
+                      >
+                        Manage
+                      </button>
+                      <button
+                        onClick={() => {
+                          setViewingCertificateSlug(item.slug);
+                          setQuestionTab("mcq");
+                          setActiveTab("questions");
+                        }}
+                        className="px-4 py-2 rounded-xl bg-accent/15 border border-accent/20 text-accent hover:bg-accent hover:text-white font-extrabold text-xs transition-all"
+                      >
+                        {readiness === "READY" ? "Edit Questions" : "Add Questions"}
+                      </button>
+                    </div>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <button
-                      onClick={() => setEditingAssessment(item)}
-                      className="px-3 py-1.5 rounded-lg bg-surface border border-border-dark hover:border-accent/40 font-bold"
-                    >
-                      Edit
-                    </button>
-                    <button
-                      onClick={() => handleDeleteAssessment(item._id)}
-                      className="p-1.5 rounded-lg border border-danger/20 text-danger bg-danger/5 hover:bg-danger/10"
-                    >
-                      <Trash size={14} />
-                    </button>
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         )}
@@ -729,211 +851,646 @@ export default function AdminContainer() {
         )}
 
         {/* PANEL: QUESTION BANK CRUD */}
-        {activeTab === "questions" && (
+        {activeTab === "questions" && !viewingCertificateSlug && (
           <div className="space-y-6">
-            <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
-              <h2 className="font-heading font-extrabold text-xl text-neutral-900 uppercase">Evaluation Question Bank</h2>
-              <button
-                onClick={() => setEditingQuestion({
-                  assessmentSlug: assessments[0]?.slug || "html-css",
-                  category: "HTML",
-                  type: "single-choice",
-                  prompt: "",
-                  options: "",
-                  correctAnswer: "",
-                  difficulty: "easy",
-                  enabled: true,
-                  weight: 1
-                })}
-                className="px-4 py-2 rounded-xl bg-accent text-white font-extrabold text-xs flex items-center gap-1.5 hover:bg-accent-hover transition-colors"
-              >
-                <Plus size={14} weight="bold" />
-                <span>Create Question</span>
-              </button>
+            <div className="space-y-1 text-left">
+              <h2 className="font-heading font-extrabold text-2xl text-neutral-900 uppercase">Question Bank</h2>
+              <p className="text-xs text-muted">Manage assessment questions across all YuktiLabs certification programs.</p>
             </div>
 
-            {/* Filters */}
-            <div className="flex flex-col sm:flex-row gap-4 bg-card border border-border-dark p-4 rounded-3xl items-center">
-              <div className="relative flex-1">
+            {/* Top statistics overview */}
+            {stats && (
+              <div className="bg-card border border-border-dark rounded-3xl p-6 space-y-4">
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
+                  {[
+                    { label: "Total Certs", val: stats.totalCertsCount || 60 },
+                    { label: "Ready", val: stats.readyCount || 0, color: "text-success" },
+                    { label: "Incomplete", val: stats.incompleteCount || 0, color: "text-amber-600" },
+                    { label: "Locked", val: stats.lockedCount || 0, color: "text-neutral-400" },
+                    { label: "Total MCQs", val: stats.totalMcqQuestions || 0 },
+                    { label: "Total Written", val: stats.totalWrittenQuestions || 0 }
+                  ].map((s) => (
+                    <div key={s.label} className="bg-surface border border-border-dark rounded-xl p-3 text-center">
+                      <span className="text-[8px] font-mono font-bold text-muted uppercase block">{s.label}</span>
+                      <h5 className={`font-heading font-extrabold text-lg mt-1 ${s.color || "text-neutral-900"}`}>{s.val}</h5>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Search + Filter controls */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 bg-card border border-border-dark p-6 rounded-3xl">
+              {/* Search */}
+              <div className="flex flex-col gap-1.5 text-left">
+                <label className="text-[10px] font-mono font-bold text-muted uppercase">Search Certificates</label>
+                <div className="relative">
+                  <input
+                    type="text"
+                    value={certSearchQuery}
+                    onChange={(e) => setCertSearchQuery(e.target.value)}
+                    placeholder="Search certificates..."
+                    className="w-full pl-9 pr-4 py-2 text-xs rounded-xl bg-surface border border-border-dark text-neutral-900 focus:outline-none focus:border-accent"
+                  />
+                  <MagnifyingGlass size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
+                </div>
+              </div>
+
+              {/* Category */}
+              <div className="flex flex-col gap-1.5 text-left">
+                <label className="text-[10px] font-mono font-bold text-muted uppercase">Category</label>
+                <select
+                  value={certFilterCategory}
+                  onChange={(e) => setCertFilterCategory(e.target.value)}
+                  className="px-3 py-2 text-xs border border-border-dark bg-surface focus:outline-none rounded-xl font-medium"
+                >
+                  <option value="All">All Categories</option>
+                  <option value="Languages & Web">Languages & Web</option>
+                  <option value="Frontend & UI">Frontend & UI</option>
+                  <option value="Backend & Runtime">Backend & Runtime</option>
+                  <option value="AI & Data">AI & Data</option>
+                  <option value="Security & Tools">Security & Tools</option>
+                </select>
+              </div>
+
+              {/* Level */}
+              <div className="flex flex-col gap-1.5 text-left">
+                <label className="text-[10px] font-mono font-bold text-muted uppercase">Level</label>
+                <select
+                  value={certFilterLevel}
+                  onChange={(e) => setCertFilterLevel(e.target.value)}
+                  className="px-3 py-2 text-xs border border-border-dark bg-surface focus:outline-none rounded-xl font-medium"
+                >
+                  <option value="All">All Levels</option>
+                  <option value="Beginner">Beginner</option>
+                  <option value="Intermediate">Intermediate</option>
+                  <option value="Advanced">Advanced</option>
+                </select>
+              </div>
+
+              {/* Status */}
+              <div className="flex flex-col gap-1.5 text-left">
+                <label className="text-[10px] font-mono font-bold text-muted uppercase">Status</label>
+                <select
+                  value={certFilterStatus}
+                  onChange={(e) => setCertFilterStatus(e.target.value)}
+                  className="px-3 py-2 text-xs border border-border-dark bg-surface focus:outline-none rounded-xl font-medium"
+                >
+                  <option value="All">All Statuses</option>
+                  <option value="Ready">Ready</option>
+                  <option value="Incomplete">Incomplete</option>
+                  <option value="Locked">Locked</option>
+                </select>
+              </div>
+            </div>
+
+            {/* Certificate cards grid */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              {assessments
+                .filter((item) => {
+                  const matchesCategory = certFilterCategory === "All" || item.category.toUpperCase() === certFilterCategory.toUpperCase();
+                  const matchesLevel = certFilterLevel === "All" || item.level?.toLowerCase() === certFilterLevel.toLowerCase() || item.difficulty?.toLowerCase() === certFilterLevel.toLowerCase();
+                  const matchesStatus = certFilterStatus === "All" || (item.readinessStatus || "LOCKED").toUpperCase() === certFilterStatus.toUpperCase();
+
+                  const query = certSearchQuery.toLowerCase().trim();
+                  let matchesSearch = true;
+                  if (query) {
+                    matchesSearch =
+                      item.title.toLowerCase().includes(query) ||
+                      (item.name || "").toLowerCase().includes(query) ||
+                      (item.skill || "").toLowerCase().includes(query) ||
+                      item.category.toLowerCase().includes(query) ||
+                      (item.level || "").toLowerCase().includes(query);
+                  }
+
+                  return matchesCategory && matchesLevel && matchesStatus && matchesSearch;
+                })
+                .map((cert) => {
+                  const requiredMcq = cert.mcqRequired || 5;
+                  const availableMcq = cert.availableMcq || 0;
+                  const requiredWritten = cert.writtenRequired || 5;
+                  const availableWritten = cert.availableWritten || 0;
+                  const readiness = cert.readinessStatus || "LOCKED";
+
+                  const progressMcq = Math.min(100, Math.round((availableMcq / requiredMcq) * 100));
+                  const progressWritten = Math.min(100, Math.round((availableWritten / requiredWritten) * 100));
+
+                  return (
+                    <div key={cert._id} className="bg-card border border-border-dark rounded-3xl p-6 flex flex-col justify-between gap-4 hover:border-accent/40 transition-all text-left">
+                      <div className="space-y-3">
+                        <div className="flex justify-between items-start">
+                          <span className="px-2 py-0.5 rounded bg-surface border border-border-dark text-[9px] font-mono font-bold uppercase text-neutral-600">
+                            {cert.skill || cert.category}
+                          </span>
+                          <span className={`px-2 py-0.5 rounded font-mono text-[9px] font-bold uppercase ${
+                            readiness === "READY" ? "bg-success/10 text-success" :
+                            readiness === "INCOMPLETE" ? "bg-amber-500/10 text-amber-600" :
+                            "bg-neutral-100 text-neutral-500"
+                          }`}>
+                            {readiness}
+                          </span>
+                        </div>
+                        <div>
+                          <h4 className="font-heading font-extrabold text-base text-neutral-900 uppercase">
+                            {cert.title || cert.name}
+                          </h4>
+                          <p className="text-[10px] text-muted font-mono uppercase mt-1">
+                            Category: {cert.category} | Level: {cert.level || cert.difficulty}
+                          </p>
+                        </div>
+
+                        {/* MCQ Progress */}
+                        <div className="space-y-1">
+                          <div className="flex justify-between font-mono text-[10px] text-neutral-700">
+                            <span>MCQ QUESTIONS</span>
+                            <span className="font-bold">{availableMcq} / {requiredMcq}</span>
+                          </div>
+                          <div className="h-1.5 bg-surface rounded-full overflow-hidden border border-border-dark">
+                            <div className={`h-full rounded-full ${availableMcq >= requiredMcq ? "bg-success" : "bg-accent"}`} style={{ width: `${progressMcq}%` }} />
+                          </div>
+                        </div>
+
+                        {/* Written Progress */}
+                        <div className="space-y-1">
+                          <div className="flex justify-between font-mono text-[10px] text-neutral-700">
+                            <span>WRITTEN QUESTIONS</span>
+                            <span className="font-bold">{availableWritten} / {requiredWritten}</span>
+                          </div>
+                          <div className="h-1.5 bg-surface rounded-full overflow-hidden border border-border-dark">
+                            <div className={`h-full rounded-full ${availableWritten >= requiredWritten ? "bg-success" : "bg-accent"}`} style={{ width: `${progressWritten}%` }} />
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex justify-end pt-2 border-t border-border-dark/60">
+                        <button
+                          onClick={() => {
+                            setViewingCertificateSlug(cert.slug);
+                            setQuestionTab("mcq");
+                          }}
+                          className="px-4 py-2 rounded-xl bg-accent text-white font-extrabold text-xs hover:bg-accent-hover transition-colors"
+                        >
+                          Manage Questions
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+            </div>
+          </div>
+        )}
+
+        {/* PANEL: QUESTION BANK CRUD - CERTIFICATE DETAIL PAGE */}
+        {activeTab === "questions" && viewingCertificateSlug && (() => {
+          const cert = assessments.find(a => a.slug === viewingCertificateSlug);
+          if (!cert) return null;
+
+          const requiredMcq = cert.mcqRequired || 5;
+          const requiredWritten = cert.writtenRequired || 5;
+
+          const certQuestions = questions.filter(q => q.assessmentSlug === viewingCertificateSlug);
+          const mcqQuestions = certQuestions.filter(q => q.type !== "written");
+          const writtenQuestions = certQuestions.filter(q => q.type === "written");
+
+          const availableMcq = mcqQuestions.length;
+          const availableWritten = writtenQuestions.length;
+          const totalRequired = requiredMcq + requiredWritten;
+          const totalAvailable = availableMcq + availableWritten;
+
+          const remainingMcq = Math.max(0, requiredMcq - availableMcq);
+          const remainingWritten = Math.max(0, requiredWritten - availableWritten);
+
+          const readiness = (availableMcq >= requiredMcq && availableWritten >= requiredWritten) ? "READY" : "INCOMPLETE";
+
+          const currentTabQuestions = questionTab === "mcq" ? mcqQuestions : writtenQuestions;
+          const filteredQuestions = currentTabQuestions.filter(q => 
+            q.prompt.toLowerCase().includes(questionSubSearch.toLowerCase())
+          );
+
+          return (
+            <div className="space-y-6 text-left animate-in fade-in duration-200">
+              {/* Back link */}
+              <button
+                onClick={() => {
+                  setViewingCertificateSlug(null);
+                  setQuestionSubSearch("");
+                }}
+                className="inline-flex items-center gap-1 text-xs font-mono font-bold text-muted hover:text-neutral-900 transition-colors uppercase"
+              >
+                &larr; Back to Question Bank
+              </button>
+
+              {/* Certificate Header details */}
+              <div className="bg-card border border-border-dark rounded-3xl p-6 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+                <div className="space-y-1">
+                  <span className="px-2 py-0.5 rounded bg-accent/10 border border-accent/20 text-[9px] font-mono font-bold uppercase text-accent">
+                    {cert.level || cert.difficulty}
+                  </span>
+                  <h3 className="font-heading font-extrabold text-xl text-neutral-900 uppercase">
+                    {cert.title || cert.name}
+                  </h3>
+                  <p className="text-xs text-muted font-mono uppercase">
+                    Skill: {cert.skill} | Category: {cert.category} | Duration: {Math.round(cert.duration / 60)} Mins
+                  </p>
+                </div>
+
+                {/* Question stats summaries */}
+                <div className="flex flex-wrap gap-4 text-xs font-mono">
+                  <div className="bg-surface border border-border-dark p-2 rounded-xl text-center min-w-16">
+                    <span className="text-[8px] text-muted block">MCQ</span>
+                    <span className="font-bold text-neutral-955">{availableMcq} / {requiredMcq}</span>
+                  </div>
+                  <div className="bg-surface border border-border-dark p-2 rounded-xl text-center min-w-16">
+                    <span className="text-[8px] text-muted block">WRITTEN</span>
+                    <span className="font-bold text-neutral-955">{availableWritten} / {requiredWritten}</span>
+                  </div>
+                  <div className="bg-surface border border-border-dark p-2 rounded-xl text-center min-w-16">
+                    <span className="text-[8px] text-muted block">TOTAL</span>
+                    <span className="font-bold text-neutral-955">{totalAvailable} / {totalRequired}</span>
+                  </div>
+                  <div className="bg-surface border border-border-dark p-2 rounded-xl text-center min-w-16">
+                    <span className="text-[8px] text-muted block">STATUS</span>
+                    <span className={`font-bold uppercase ${readiness === "READY" ? "text-success" : "text-amber-600"}`}>
+                      {readiness}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Status information banner */}
+              <div className="p-4 rounded-2xl bg-surface border border-border-dark text-xs flex justify-between items-center">
+                <div>
+                  {readiness === "READY" ? (
+                    <span className="text-success font-bold">
+                      {cert.published ? "Assessment is live." : "Assessment is ready to publish."}
+                    </span>
+                  ) : (
+                    <span className="text-amber-600 font-bold">
+                      {remainingMcq > 0 && `${remainingMcq} MCQ `}
+                      {remainingMcq > 0 && remainingWritten > 0 && "and "}
+                      {remainingWritten > 0 && `${remainingWritten} written `}
+                      question{ (remainingMcq + remainingWritten) > 1 ? "s" : "" } required before this assessment can go live.
+                    </span>
+                  )}
+                </div>
+
+                <button
+                  onClick={() => {
+                    setShowAddTypeSelect(true);
+                  }}
+                  className="px-4 py-2 rounded-xl bg-accent text-white font-extrabold text-xs hover:bg-accent-hover transition-colors flex items-center gap-1"
+                >
+                  <Plus size={14} weight="bold" />
+                  <span>Add Question</span>
+                </button>
+              </div>
+
+              {/* Add Question Type Select Dialog */}
+              {showAddTypeSelect && (
+                <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+                  <div className="bg-white border border-border-dark rounded-3xl p-6 max-w-sm w-full space-y-4 animate-in zoom-in-95 duration-150 text-center">
+                    <h4 className="font-heading font-extrabold text-base text-neutral-900 uppercase">Choose Question Type</h4>
+                    <p className="text-xs text-muted">Select the format of the new question to add.</p>
+                    <div className="grid grid-cols-2 gap-3 pt-2">
+                      <button
+                        onClick={() => {
+                          setShowAddTypeSelect(false);
+                          setEditingQuestion({
+                            assessmentSlug: viewingCertificateSlug,
+                            category: cert.skill,
+                            type: "single-choice",
+                            prompt: "",
+                            options: "",
+                            correctAnswer: "",
+                            difficulty: "easy",
+                            enabled: true,
+                            weight: 1
+                          });
+                        }}
+                        className="px-4 py-3 rounded-xl bg-surface border border-border-dark hover:border-accent/40 font-bold text-xs"
+                      >
+                        MCQ QUESTION
+                      </button>
+                      <button
+                        onClick={() => {
+                          setShowAddTypeSelect(false);
+                          setEditingQuestion({
+                            assessmentSlug: viewingCertificateSlug,
+                            category: cert.skill,
+                            type: "written",
+                            prompt: "",
+                            options: [],
+                            correctAnswer: "",
+                            difficulty: "easy",
+                            enabled: true,
+                            weight: 2
+                          });
+                        }}
+                        className="px-4 py-3 rounded-xl bg-surface border border-border-dark hover:border-accent/40 font-bold text-xs"
+                      >
+                        WRITTEN QUESTION
+                      </button>
+                    </div>
+                    <button
+                      onClick={() => setShowAddTypeSelect(false)}
+                      className="text-xs text-muted font-bold hover:text-neutral-900 pt-2 block mx-auto"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* Editing Form Overlay */}
+              {editingQuestion && (
+                <div className="bg-card border border-border-dark rounded-3xl p-6 space-y-4 animate-in fade-in duration-200 text-left">
+                  <h3 className="font-heading font-extrabold text-base text-neutral-900 uppercase">
+                    {editingQuestion._id ? "Edit Question" : `New ${editingQuestion.type === "written" ? "Written" : "MCQ"} Question`}
+                  </h3>
+                  <form onSubmit={handleSaveQuestion} className="space-y-4">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      <div className="space-y-1.5">
+                        <label className="text-xs font-mono font-bold uppercase text-muted">Difficulty</label>
+                        <select
+                          value={editingQuestion.difficulty || "easy"}
+                          onChange={(e) => setEditingQuestion({ ...editingQuestion, difficulty: e.target.value })}
+                          className="w-full px-4 py-2.5 rounded-xl border border-border-dark bg-surface text-xs focus:outline-none font-medium"
+                        >
+                          <option value="easy">Easy</option>
+                          <option value="medium">Medium</option>
+                          <option value="hard">Hard</option>
+                        </select>
+                      </div>
+                      {editingQuestion.type !== "written" && (
+                        <div className="space-y-1.5">
+                          <label className="text-xs font-mono font-bold uppercase text-muted">MCQ Type</label>
+                          <select
+                            value={editingQuestion.type || "single-choice"}
+                            onChange={(e) => setEditingQuestion({ ...editingQuestion, type: e.target.value })}
+                            className="w-full px-4 py-2.5 rounded-xl border border-border-dark bg-surface text-xs focus:outline-none font-medium"
+                          >
+                            <option value="single-choice">Single Choice (MCQ)</option>
+                            <option value="true-false">True / False</option>
+                            <option value="fill-in-blank">Fill in the Blank</option>
+                          </select>
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-mono font-bold uppercase text-muted">Question prompt</label>
+                      <textarea
+                        required
+                        rows={2}
+                        value={editingQuestion.prompt || ""}
+                        onChange={(e) => setEditingQuestion({ ...editingQuestion, prompt: e.target.value })}
+                        className="w-full px-4 py-2 rounded-xl border border-border-dark bg-surface text-xs focus:outline-none"
+                      />
+                    </div>
+
+                    {editingQuestion.type !== "written" && (
+                      <div className="space-y-1.5">
+                        <label className="text-xs font-mono font-bold uppercase text-muted">Choices Options (Comma separated list)</label>
+                        <input
+                          type="text"
+                          placeholder="e.g. Option A, Option B, Option C, Option D"
+                          value={Array.isArray(editingQuestion.options) ? editingQuestion.options.join(", ") : (editingQuestion.options || "")}
+                          onChange={(e) => setEditingQuestion({ ...editingQuestion, options: e.target.value })}
+                          className="w-full px-4 py-2 rounded-xl border border-border-dark bg-surface text-xs focus:outline-none"
+                        />
+                      </div>
+                    )}
+
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-mono font-bold uppercase text-muted">
+                        {editingQuestion.type === "written" ? "Expected Answer / Evaluation Keywords (Space separated)" : "Correct Answer string"}
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        placeholder={editingQuestion.type === "written" ? "e.g. keyword1 keyword2 keyword3" : "Enter the exact correct value..."}
+                        value={editingQuestion.correctAnswer || ""}
+                        onChange={(e) => setEditingQuestion({ ...editingQuestion, correctAnswer: e.target.value })}
+                        className="w-full px-4 py-2 rounded-xl border border-border-dark bg-surface text-xs focus:outline-none"
+                      />
+                    </div>
+
+                    {editingQuestion.type === "written" && (
+                      <>
+                        <div className="space-y-1.5">
+                          <label className="text-xs font-mono font-bold uppercase text-muted">Expected Concepts (Comma separated)</label>
+                          <input
+                            type="text"
+                            placeholder="e.g. var is function scoped, let is block scoped, const cannot be reassigned"
+                            value={Array.isArray(editingQuestion.expectedConcepts) ? editingQuestion.expectedConcepts.join(", ") : (editingQuestion.expectedConcepts || "")}
+                            onChange={(e) => setEditingQuestion({ ...editingQuestion, expectedConcepts: e.target.value })}
+                            className="w-full px-4 py-2 rounded-xl border border-border-dark bg-surface text-xs focus:outline-none"
+                          />
+                        </div>
+                        <div className="space-y-1.5 md:col-span-2">
+                          <label className="text-xs font-mono font-bold uppercase text-muted">Evaluation Criteria Description</label>
+                          <textarea
+                            rows={2}
+                            placeholder="Describe how to evaluate correctness, scope distinction, and proper let/const usage."
+                            value={editingQuestion.evaluationCriteria || ""}
+                            onChange={(e) => setEditingQuestion({ ...editingQuestion, evaluationCriteria: e.target.value })}
+                            className="w-full px-4 py-2 rounded-xl border border-border-dark bg-surface text-xs focus:outline-none"
+                          />
+                        </div>
+                        <div className="space-y-1.5">
+                          <label className="text-xs font-mono font-bold uppercase text-muted">Must Mention Keywords (Comma separated)</label>
+                          <input
+                            type="text"
+                            placeholder="e.g. scope, block, function, reassign"
+                            value={Array.isArray(editingQuestion.mustMention) ? editingQuestion.mustMention.join(", ") : (editingQuestion.mustMention || "")}
+                            onChange={(e) => setEditingQuestion({ ...editingQuestion, mustMention: e.target.value })}
+                            className="w-full px-4 py-2 rounded-xl border border-border-dark bg-surface text-xs focus:outline-none"
+                          />
+                        </div>
+                        <div className="grid grid-cols-3 gap-3 md:col-span-2">
+                          <div className="space-y-1.5">
+                            <label className="text-xs font-mono font-bold uppercase text-muted">Min Words Limit</label>
+                            <input
+                              type="number"
+                              placeholder="Default from level"
+                              value={editingQuestion.minWords ?? ""}
+                              onChange={(e) => setEditingQuestion({ ...editingQuestion, minWords: e.target.value ? parseInt(e.target.value) : undefined })}
+                              className="w-full px-4 py-2 rounded-xl border border-border-dark bg-surface text-xs focus:outline-none"
+                            />
+                          </div>
+                          <div className="space-y-1.5">
+                            <label className="text-xs font-mono font-bold uppercase text-muted">Max Words Limit</label>
+                            <input
+                              type="number"
+                              placeholder="Default from level"
+                              value={editingQuestion.maxWords ?? ""}
+                              onChange={(e) => setEditingQuestion({ ...editingQuestion, maxWords: e.target.value ? parseInt(e.target.value) : undefined })}
+                              className="w-full px-4 py-2 rounded-xl border border-border-dark bg-surface text-xs focus:outline-none"
+                            />
+                          </div>
+                          <div className="space-y-1.5">
+                            <label className="text-xs font-mono font-bold uppercase text-muted">Passing Score %</label>
+                            <input
+                              type="number"
+                              placeholder="Default 70%"
+                              value={editingQuestion.passingScore ?? ""}
+                              onChange={(e) => setEditingQuestion({ ...editingQuestion, passingScore: e.target.value ? parseInt(e.target.value) : undefined })}
+                              className="w-full px-4 py-2 rounded-xl border border-border-dark bg-surface text-xs focus:outline-none"
+                            />
+                          </div>
+                        </div>
+                      </>
+                    )}
+
+                    <div className="flex justify-end gap-3 pt-2">
+                      <button
+                        type="button"
+                        onClick={() => setEditingQuestion(null)}
+                        className="px-4 py-2.5 rounded-xl border border-border-dark text-neutral-900 font-bold text-xs bg-surface"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="submit"
+                        className="px-6 py-2.5 rounded-xl bg-accent text-white font-extrabold text-xs hover:bg-accent-hover"
+                      >
+                        Save Question
+                      </button>
+                    </div>
+                  </form>
+                </div>
+              )}
+
+              {/* Question list tabs */}
+              <div className="flex border-b border-border-dark">
+                <button
+                  onClick={() => {
+                    setQuestionTab("mcq");
+                    setQuestionSubSearch("");
+                  }}
+                  className={`px-5 py-3 text-xs font-bold uppercase transition-all cursor-pointer border-b-2 ${
+                    questionTab === "mcq"
+                      ? "border-accent text-accent"
+                      : "border-transparent text-muted hover:text-neutral-900"
+                  }`}
+                >
+                  MCQ Questions ({availableMcq} / {requiredMcq})
+                </button>
+                <button
+                  onClick={() => {
+                    setQuestionTab("written");
+                    setQuestionSubSearch("");
+                  }}
+                  className={`px-5 py-3 text-xs font-bold uppercase transition-all cursor-pointer border-b-2 ${
+                    questionTab === "written"
+                      ? "border-accent text-accent"
+                      : "border-transparent text-muted hover:text-neutral-900"
+                  }`}
+                >
+                  Written Questions ({availableWritten} / {requiredWritten})
+                </button>
+              </div>
+
+              {/* Tab Search bar */}
+              <div className="relative max-w-md">
                 <input
                   type="text"
-                  value={questionSearch}
-                  onChange={(e) => setQuestionSearch(e.target.value)}
-                  placeholder="Search questions prompts..."
+                  value={questionSubSearch}
+                  onChange={(e) => setQuestionSubSearch(e.target.value)}
+                  placeholder="Search questions in this section..."
                   className="w-full pl-9 pr-4 py-2 text-xs rounded-xl bg-surface border border-border-dark focus:outline-none focus:border-accent"
                 />
                 <MagnifyingGlass size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
               </div>
-              <select
-                value={selectedQuestionAssess}
-                onChange={(e) => setSelectedQuestionAssess(e.target.value)}
-                className="px-3 py-2 text-xs border border-border-dark bg-surface focus:outline-none rounded-xl font-medium"
-              >
-                <option value="">All Assessments</option>
-                {assessments.map((a) => (
-                  <option key={a._id} value={a.slug}>{a.title}</option>
-                ))}
-              </select>
-            </div>
 
-            {/* Editing Form Overlay */}
-            {editingQuestion && (
-              <div className="bg-card border border-border-dark rounded-3xl p-6 space-y-4 animate-in fade-in duration-200">
-                <h3 className="font-heading font-extrabold text-base text-neutral-900 uppercase">
-                  {editingQuestion._id ? "Edit Question" : "New Question configuration"}
-                </h3>
-                <form onSubmit={handleSaveQuestion} className="space-y-4">
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div className="space-y-1.5">
-                      <label className="text-xs font-mono font-bold uppercase text-muted">Assessment Track</label>
-                      <select
-                        value={editingQuestion.assessmentSlug}
-                        onChange={(e) => setEditingQuestion({ ...editingQuestion, assessmentSlug: e.target.value })}
-                        className="w-full px-4 py-2.5 rounded-xl border border-border-dark bg-surface text-xs focus:outline-none font-medium"
-                      >
-                        {assessments.map((a) => (
-                          <option key={a._id} value={a.slug}>{a.title}</option>
-                        ))}
-                      </select>
-                    </div>
-                    <div className="space-y-1.5">
-                      <label className="text-xs font-mono font-bold uppercase text-muted">Topic Category</label>
-                      <select
-                        value={editingQuestion.category}
-                        onChange={(e) => setEditingQuestion({ ...editingQuestion, category: e.target.value })}
-                        className="w-full px-4 py-2.5 rounded-xl border border-border-dark bg-surface text-xs focus:outline-none font-medium"
-                      >
-                        {categories.map((c) => (
-                          <option key={c._id} value={c.name}>{c.name}</option>
-                        ))}
-                      </select>
-                    </div>
-                    <div className="space-y-1.5">
-                      <label className="text-xs font-mono font-bold uppercase text-muted">Type Format</label>
-                      <select
-                        value={editingQuestion.type}
-                        onChange={(e) => setEditingQuestion({ ...editingQuestion, type: e.target.value })}
-                        className="w-full px-4 py-2.5 rounded-xl border border-border-dark bg-surface text-xs focus:outline-none font-medium"
-                      >
-                        <option value="single-choice">Single Choice (MCQ)</option>
-                        <option value="true-false">True / False</option>
-                        <option value="fill-in-blank">Fill in the Blank</option>
-                        <option value="written">Written Scenario Question</option>
-                      </select>
-                    </div>
-                    <div className="space-y-1.5">
-                      <label className="text-xs font-mono font-bold uppercase text-muted">Difficulty</label>
-                      <select
-                        value={editingQuestion.difficulty}
-                        onChange={(e) => setEditingQuestion({ ...editingQuestion, difficulty: e.target.value })}
-                        className="w-full px-4 py-2.5 rounded-xl border border-border-dark bg-surface text-xs focus:outline-none font-medium"
-                      >
-                        <option value="easy">Easy</option>
-                        <option value="medium">Medium</option>
-                        <option value="hard">Hard</option>
-                      </select>
-                    </div>
-                  </div>
-                  <div className="space-y-1.5">
-                    <label className="text-xs font-mono font-bold uppercase text-muted">Question prompt</label>
-                    <textarea
-                      required
-                      rows={2}
-                      value={editingQuestion.prompt}
-                      onChange={(e) => setEditingQuestion({ ...editingQuestion, prompt: e.target.value })}
-                      className="w-full px-4 py-2 rounded-xl border border-border-dark bg-surface text-xs focus:outline-none"
-                    />
-                  </div>
-                  {editingQuestion.type !== "fill-in-blank" && editingQuestion.type !== "written" && (
-                    <div className="space-y-1.5">
-                      <label className="text-xs font-mono font-bold uppercase text-muted">Choices Options (Comma separated list)</label>
-                      <input
-                        type="text"
-                        placeholder="e.g. Option A, Option B, Option C, Option D"
-                        value={Array.isArray(editingQuestion.options) ? editingQuestion.options.join(", ") : editingQuestion.options}
-                        onChange={(e) => setEditingQuestion({ ...editingQuestion, options: e.target.value })}
-                        className="w-full px-4 py-2 rounded-xl border border-border-dark bg-surface text-xs focus:outline-none"
-                      />
-                    </div>
-                  )}
-                  <div className="space-y-1.5">
-                    <label className="text-xs font-mono font-bold uppercase text-muted">Correct Answer string</label>
-                    <input
-                      type="text"
-                      required
-                      placeholder="Enter the exact correct value..."
-                      value={editingQuestion.correctAnswer}
-                      onChange={(e) => setEditingQuestion({ ...editingQuestion, correctAnswer: e.target.value })}
-                      className="w-full px-4 py-2 rounded-xl border border-border-dark bg-surface text-xs focus:outline-none"
-                    />
-                  </div>
-                  <div className="flex justify-end gap-3 pt-2">
-                    <button
-                      type="button"
-                      onClick={() => setEditingQuestion(null)}
-                      className="px-4 py-2.5 rounded-xl border border-border-dark text-neutral-900 font-bold text-xs bg-surface"
-                    >
-                      Cancel
-                    </button>
-                    <button
-                      type="submit"
-                      className="px-6 py-2.5 rounded-xl bg-accent text-white font-extrabold text-xs hover:bg-accent-hover"
-                    >
-                      Save Question
-                    </button>
-                  </div>
-                </form>
-              </div>
-            )}
-
-            {/* List Table */}
-            <div className="bg-card border border-border-dark rounded-3xl overflow-hidden divide-y divide-border-dark">
-              {questions
-                .filter((q) => !selectedQuestionAssess || q.assessmentSlug === selectedQuestionAssess)
-                .filter((q) => q.prompt.toLowerCase().includes(questionSearch.toLowerCase()))
-                .map((q) => (
-                  <div key={q._id} className="p-4 flex flex-col md:flex-row md:items-center justify-between gap-4 text-xs">
-                    <div className="space-y-1 flex-1">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="px-2 py-0.5 rounded bg-surface border border-border-dark text-[8px] font-mono font-bold uppercase">
-                          {q.assessmentSlug}
-                        </span>
-                        <span className="px-2 py-0.5 rounded bg-orange-50 text-accent text-[8px] font-mono font-bold uppercase">
-                          {q.category}
-                        </span>
-                        <span className="px-2 py-0.5 rounded bg-neutral-100 text-neutral-600 text-[8px] font-mono font-bold uppercase">
-                          {q.type}
-                        </span>
+              {/* Questions Stack */}
+              <div className="space-y-4 pt-2">
+                {filteredQuestions.map((q, idx) => {
+                  const num = idx + 1;
+                  return (
+                    <div key={q._id} className="bg-card border border-border-dark rounded-3xl p-6 space-y-4">
+                      <div className="flex justify-between items-start gap-4">
+                        <div>
+                          <span className="text-[10px] font-mono font-bold text-muted uppercase">
+                            Question {num} &bull; {q.type === "written" ? "Written Scenario" : "MCQ"} &bull; {q.difficulty}
+                          </span>
+                          <h5 className="font-bold text-sm text-neutral-900 mt-1 leading-snug">{q.prompt}</h5>
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            onClick={() => handleDuplicate(q, questionTab === "mcq" ? requiredMcq : requiredWritten, questionTab === "mcq" ? availableMcq : availableWritten)}
+                            title="Duplicate Question"
+                            className="p-1.5 rounded-lg border border-border-dark bg-surface hover:text-accent hover:border-accent/40"
+                          >
+                            <Copy size={14} />
+                          </button>
+                          <button
+                            onClick={() => setEditingQuestion(q)}
+                            className="px-3 py-1.5 rounded-lg bg-surface border border-border-dark hover:border-accent/40 font-bold text-xs"
+                          >
+                            Edit
+                          </button>
+                          <button
+                            onClick={() => setDeletingQuestionId(q._id)}
+                            className="p-1.5 rounded-lg border border-danger/20 text-danger bg-danger/5 hover:bg-danger/10"
+                          >
+                            <Trash size={14} />
+                          </button>
+                        </div>
                       </div>
-                      <p className="font-bold text-neutral-900 text-sm leading-snug">{q.prompt}</p>
-                      <p className="text-[10px] text-success font-semibold">Answer: {q.correctAnswer}</p>
+
+                      {/* Display MCQ options */}
+                      {q.type !== "written" && q.options && (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                          {q.options.map((opt: string, oIdx: number) => {
+                            const prefix = String.fromCharCode(65 + oIdx);
+                            return (
+                              <div key={oIdx} className="p-2.5 rounded-xl border border-border-dark bg-surface text-left">
+                                <span className="font-mono font-bold text-neutral-500 mr-2">{prefix}.</span>
+                                <span className="font-semibold text-neutral-800">{opt}</span>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+
+                      {/* Display correct answer / written evaluation */}
+                      <div className="text-xs pt-2 border-t border-border-dark/60 text-left">
+                        {q.type === "written" ? (
+                          <div className="space-y-1">
+                            <span className="font-mono font-bold text-muted uppercase block text-[9px]">Expected Answer / Evaluation Keywords:</span>
+                            <p className="font-semibold text-neutral-800 bg-surface border border-border-dark p-2.5 rounded-xl">
+                              {q.correctAnswer}
+                            </p>
+                          </div>
+                        ) : (
+                          <div>
+                            <span className="font-mono font-bold text-muted uppercase text-[9px] mr-2">Correct Answer:</span>
+                            <span className="font-bold text-success">{q.correctAnswer}</span>
+                          </div>
+                        )}
+                      </div>
                     </div>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <button
-                        onClick={() => handleDuplicateQuestion(q._id)}
-                        title="Duplicate Question"
-                        className="p-1.5 rounded-lg border border-border-dark bg-surface hover:text-accent hover:border-accent/40"
-                      >
-                        <Copy size={14} />
-                      </button>
-                      <button
-                        onClick={() => setEditingQuestion(q)}
-                        className="px-3 py-1.5 rounded-lg bg-surface border border-border-dark hover:border-accent/40 font-bold"
-                      >
-                        Edit
-                      </button>
-                      <button
-                        onClick={() => handleDeleteQuestion(q._id)}
-                        className="p-1.5 rounded-lg border border-danger/20 text-danger bg-danger/5 hover:bg-danger/10"
-                      >
-                        <Trash size={14} />
-                      </button>
-                    </div>
+                  );
+                })}
+
+                {filteredQuestions.length === 0 && (
+                  <div className="text-center py-16 bg-card border border-border-dark rounded-3xl space-y-4">
+                    <p className="text-xs text-muted">
+                      No questions have been added yet. Start building this assessment by adding the required MCQ and written questions.
+                    </p>
+                    <button
+                      onClick={() => setShowAddTypeSelect(true)}
+                      className="px-4 py-2 rounded-xl bg-accent text-white font-extrabold text-xs hover:bg-accent-hover transition-colors"
+                    >
+                      Add Question
+                    </button>
                   </div>
-                ))}
+                )}
+              </div>
             </div>
-          </div>
-        )}
+          );
+        })()}
 
         {/* PANEL: ANALYTICS */}
         {activeTab === "analytics" && stats && (
@@ -967,6 +1524,34 @@ export default function AdminContainer() {
                 </div>
               </div>
             </div>
+
+            {/* AI Evaluation Usage Dashboard Section */}
+            {stats.aiStats && (
+              <div className="bg-card border border-border-dark rounded-3xl p-6 space-y-6 text-left">
+                <h3 className="font-heading font-extrabold text-base text-neutral-900 uppercase">Groq AI Written Answer Evaluation Dashboard</h3>
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
+                  {[
+                    { label: "AI Evaluations Today", val: stats.aiStats.aiToday },
+                    { label: "AI Evaluations This Month", val: stats.aiStats.aiMonth },
+                    { label: "Successful Evaluations", val: stats.aiStats.successfulEvals, color: "text-success" },
+                    { label: "Failed Evaluations", val: stats.aiStats.failedEvals, color: "text-danger" },
+                    { label: "Retry Count", val: stats.aiStats.retryCount },
+                    { label: "Input Tokens", val: stats.aiStats.inputTokens.toLocaleString() },
+                    { label: "Output Tokens", val: stats.aiStats.outputTokens.toLocaleString() },
+                    { label: "Total Tokens", val: stats.aiStats.totalTokens.toLocaleString() },
+                    { label: "Cached Tokens", val: stats.aiStats.cachedTokens.toLocaleString() },
+                    { label: "Estimated Cost ($)", val: `$${stats.aiStats.estimatedCost}` },
+                    { label: "Avg Evaluation Time", val: `${(stats.aiStats.avgEvaluationTime / 1000).toFixed(2)}s` },
+                    { label: "Avg Written Score", val: `${stats.aiStats.avgWrittenScore}%` }
+                  ].map((s) => (
+                    <div key={s.label} className="bg-surface border border-border-dark rounded-2xl p-4 text-center">
+                      <span className="text-[9px] font-mono font-bold text-muted uppercase block">{s.label}</span>
+                      <h4 className={`font-heading font-extrabold text-xl mt-1.5 ${s.color || "text-neutral-900"}`}>{s.val}</h4>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         )}
 
@@ -1106,6 +1691,55 @@ export default function AdminContainer() {
                   )}
                 </tbody>
               </table>
+            </div>
+          </div>
+        )}
+
+        {/* Custom Modals/Overlays */}
+        {deletingQuestionId && (
+          <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+            <div className="bg-white border border-border-dark rounded-3xl p-6 max-w-sm w-full space-y-4 animate-in zoom-in-95 duration-150">
+              <h4 className="font-heading font-extrabold text-base text-neutral-900 uppercase">Delete question?</h4>
+              <p className="text-xs text-muted leading-relaxed">
+                This question will be removed from the assessment question bank.
+              </p>
+              <div className="flex justify-end gap-3 pt-2">
+                <button
+                  onClick={() => setDeletingQuestionId(null)}
+                  className="px-4 py-2 rounded-xl border border-border-dark bg-surface text-neutral-900 font-bold text-xs"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={async () => {
+                    await deleteQuestionAction(deletingQuestionId);
+                    setDeletingQuestionId(null);
+                    refreshData();
+                  }}
+                  className="px-4 py-2 rounded-xl bg-accent text-white font-extrabold text-xs hover:bg-accent-hover"
+                >
+                  Delete Question
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {duplicationWarning && (
+          <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+            <div className="bg-white border border-border-dark rounded-3xl p-6 max-w-sm w-full space-y-4 animate-in zoom-in-95 duration-150">
+              <h4 className="font-heading font-extrabold text-base text-neutral-900 uppercase">Question Limit Exceeded</h4>
+              <p className="text-xs text-muted leading-relaxed">
+                {duplicationWarning}
+              </p>
+              <div className="flex justify-end pt-2">
+                <button
+                  onClick={() => setDuplicationWarning(null)}
+                  className="px-6 py-2 rounded-xl bg-accent text-white font-extrabold text-xs hover:bg-accent-hover"
+                >
+                  Acknowledge
+                </button>
+              </div>
             </div>
           </div>
         )}

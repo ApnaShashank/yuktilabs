@@ -3,6 +3,7 @@ import { getSession } from "@/lib/auth";
 import { connectToDatabase } from "@/lib/db";
 import { ObjectId } from "mongodb";
 import Link from "next/link";
+import { getAssessmentsAction } from "@/app/actions/assessment";
 import {
   Trophy,
   Flame,
@@ -51,33 +52,8 @@ export default async function DashboardPage() {
     .countDocuments({ "profile.xp": { $gt: xp } });
   const rank = higherXpUsers + 1;
 
-  // Recommendations: JavaScript, Advanced Python, Frontend Developer
-  const recommendations = [
-    {
-      title: "JavaScript Developer",
-      slug: "js-dev",
-      difficulty: "Intermediate",
-      duration: "25 Mins",
-      questions: 25,
-      description: "Prove deep knowledge of modern ES6+, async/await, closures, and promises.",
-    },
-    {
-      title: "Advanced Python System",
-      slug: "py-systems",
-      difficulty: "Advanced",
-      duration: "30 Mins",
-      questions: 30,
-      description: "Tests concurrency, memory optimization, decorators, and event loops.",
-    },
-    {
-      title: "Frontend Developer Path",
-      slug: "frontend-path",
-      difficulty: "All Levels",
-      duration: "40 Mins",
-      questions: 40,
-      description: "React Fiber reconciliation, hydration strategies, state patterns, and load speeds.",
-    },
-  ];
+  const allAssessments = await getAssessmentsAction();
+  const recommendations = allAssessments.slice(0, 3);
 
   return (
     <div className="space-y-8 max-w-6xl mx-auto">
@@ -263,7 +239,7 @@ export default async function DashboardPage() {
           Recommended Assessments
         </h3>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          {recommendations.map((rec) => (
+          {recommendations.map((rec: any) => (
             <div
               key={rec.slug}
               className="bg-card border border-border-dark rounded-3xl p-6 flex flex-col justify-between hover:border-accent/40 hover:scale-[1.01] transition-all"
@@ -273,10 +249,10 @@ export default async function DashboardPage() {
                   <span className="px-2 py-0.5 rounded bg-surface border border-border-dark text-[9px] font-mono font-bold tracking-wide uppercase text-neutral-800">
                     {rec.difficulty}
                   </span>
-                  <span className="text-[10px] font-mono text-muted">{rec.duration}</span>
+                  <span className="text-[10px] font-mono text-muted">{rec.durationMinutes} Mins</span>
                 </div>
                 <h4 className="font-heading font-extrabold text-lg text-neutral-900 uppercase">
-                  {rec.title}
+                  {rec.title || rec.name}
                 </h4>
                 <p className="text-xs text-muted leading-relaxed">
                   {rec.description}
@@ -284,14 +260,22 @@ export default async function DashboardPage() {
               </div>
 
               <div className="mt-6 pt-4 border-t border-border-dark flex items-center justify-between">
-                <span className="text-[10px] font-mono text-muted">{rec.questions} Questions</span>
-                <Link
-                  href={`/assessment/${rec.slug}`}
-                  className="px-4 py-2 rounded-xl bg-accent/10 border border-accent/20 text-accent font-bold text-xs hover:bg-accent hover:text-white transition-all flex items-center gap-1"
-                >
-                  <span>Info</span>
-                  <ArrowRight size={12} />
-                </Link>
+                <span className="text-[10px] font-mono text-muted">
+                  {rec.comingSoon ? "0" : rec.questions} Questions
+                </span>
+                {rec.comingSoon ? (
+                  <span className="px-3 py-1.5 rounded-xl border border-border-dark text-[10px] font-mono font-bold text-muted uppercase">
+                    Coming Soon
+                  </span>
+                ) : (
+                  <Link
+                    href={`/assessment/${rec.slug}`}
+                    className="px-4 py-2 rounded-xl bg-accent/10 border border-accent/20 text-accent font-bold text-xs hover:bg-accent hover:text-white transition-all flex items-center gap-1"
+                  >
+                    <span>Info</span>
+                    <ArrowRight size={12} />
+                  </Link>
+                )}
               </div>
             </div>
           ))}

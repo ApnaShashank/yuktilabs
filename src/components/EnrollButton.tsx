@@ -9,12 +9,21 @@ interface EnrollButtonProps {
   slug: string;
   initialEnrolled: boolean;
   activeAttemptId: string | null;
+  comingSoon?: boolean;
 }
 
-export default function EnrollButton({ slug, initialEnrolled, activeAttemptId }: EnrollButtonProps) {
+export default function EnrollButton({ slug, initialEnrolled, activeAttemptId, comingSoon = false }: EnrollButtonProps) {
   const router = useRouter();
   const [enrolled, setEnrolled] = useState(initialEnrolled);
   const [loading, setLoading] = useState(false);
+
+  if (comingSoon) {
+    return (
+      <button disabled className="px-6 py-3 rounded-2xl bg-neutral-100 border border-border-dark text-neutral-400 font-extrabold text-sm flex items-center justify-center gap-2 shrink-0 cursor-not-allowed uppercase font-mono">
+        Coming Soon
+      </button>
+    );
+  }
 
   const handleEnroll = async () => {
     setLoading(true);

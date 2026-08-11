@@ -12,7 +12,7 @@ import {
   CheckCircle,
   ShieldWarning,
 } from "@phosphor-icons/react/dist/ssr";
-import { checkEnrollmentAction, getActiveAttemptAction } from "@/app/actions/assessment";
+import { checkEnrollmentAction, getActiveAttemptAction, calculateReadiness } from "@/app/actions/assessment";
 import EnrollButton from "@/components/EnrollButton";
 
 export default async function AssessmentDetailPage({
@@ -33,10 +33,11 @@ export default async function AssessmentDetailPage({
     redirect("/dashboard/assessments");
   }
 
-  const qCount = await db.collection("questions").countDocuments({ assessmentSlug: slug, enabled: { $ne: false } });
+  const readiness = await calculateReadiness(db, dbAssess);
+  const qCount = readiness.comingSoon ? (dbAssess.mcqRequired + dbAssess.writtenRequired) : readiness.totalAvailable;
 
   const assessment = {
-    title: dbAssess.title || "Official Skill Evaluation",
+    title: dbAssess.title || dbAssess.name || "Official Skill Evaluation",
     slug,
     difficulty: dbAssess.difficulty || "Intermediate",
     duration: `${Math.round(dbAssess.duration / 60)} Mins`,
@@ -60,7 +61,7 @@ export default async function AssessmentDetailPage({
         >
           <ArrowLeft size={14} /> Back to Catalog
         </Link>
-
+ 
         {/* Card Block Info */}
         <div className="bg-card border border-border-dark rounded-3xl p-6 sm:p-8 space-y-6">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-border-dark pb-6">
@@ -77,6 +78,7 @@ export default async function AssessmentDetailPage({
               slug={slug}
               initialEnrolled={enrolled}
               activeAttemptId={activeAttempt ? activeAttempt._id.toString() : null}
+              comingSoon={readiness.comingSoon}
             />
           </div>
 

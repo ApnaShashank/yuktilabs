@@ -108,6 +108,7 @@ export default function Certificate({
                   src="/full-logo.png"
                   alt="YuktiLabs Logo"
                   fill
+                  sizes="300px"
                   className="object-contain object-left"
                   priority
                 />
@@ -213,7 +214,7 @@ export default function Certificate({
               >
                 Shashank Gupta
               </div>
-              <div className="border-t-2 border-[#FF4C00] pt-1.5 min-w-[200px]">
+              <div className="border-t-2 border-[#FF4C00] pt-1.5 min-w-50">
                 <div className="text-[10px] font-mono font-black text-neutral-900 uppercase tracking-wider">YuktiLabs Certification Authority</div>
                 <div className="text-[8px] text-neutral-400 font-semibold uppercase tracking-wider">Digitally Issued</div>
               </div>
