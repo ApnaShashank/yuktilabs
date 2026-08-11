@@ -31,6 +31,7 @@ import {
   saveAssessmentAction,
   deleteAssessmentAction,
   getAdminQuestionsAction,
+  getAdminQuestionSummariesAction,
   saveQuestionAction,
   deleteQuestionAction,
   duplicateQuestionAction,
@@ -46,6 +47,8 @@ export default function AdminContainer() {
   const [users, setUsers] = useState<any[]>([]);
   const [assessments, setAssessments] = useState<any[]>([]);
   const [questions, setQuestions] = useState<any[]>([]);
+  const [questionSummaries, setQuestionSummaries] = useState<Record<string, { mcq: number; written: number }>>({});
+  const [questionsLoading, setQuestionsLoading] = useState(false);
   const [categories, setCategories] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -73,25 +76,45 @@ export default function AdminContainer() {
   const [certFilterLevel, setCertFilterLevel] = useState("All");
   const [certFilterStatus, setCertFilterStatus] = useState("All");
 
+  // ── Initial load: does NOT load all questions — only summaries for the overview
   const refreshData = async () => {
     setLoading(true);
     try {
-      const [s, u, a, q, c] = await Promise.all([
+      const [s, u, a, summaries, c] = await Promise.all([
         getAdminStatsAction(),
         getAdminUsersAction(),
         getAdminAssessmentsAction(),
-        getAdminQuestionsAction(),
+        getAdminQuestionSummariesAction(),
         getAdminCategoriesAction()
       ]);
       setStats(s);
       setUsers(u);
       setAssessments(a);
-      setQuestions(q);
+      setQuestionSummaries(summaries);
       setCategories(c);
+      // Clear previously loaded questions when data is refreshed globally
+      setQuestions([]);
+      setViewingCertificateSlug(null);
     } catch (err) {
       console.error("Failed to load admin workspace data:", err);
     } finally {
       setLoading(false);
+    }
+  };
+
+  // ── Lazy-load questions for a specific certificate
+  const loadQuestionsForSlug = async (slug: string) => {
+    if (viewingCertificateSlug === slug && questions.length > 0) return; // already loaded
+    setQuestionsLoading(true);
+    setViewingCertificateSlug(slug);
+    setQuestions([]);
+    try {
+      const q = await getAdminQuestionsAction(slug);
+      setQuestions(q);
+    } catch (err) {
+      console.error("Failed to load questions for", slug, err);
+    } finally {
+      setQuestionsLoading(false);
     }
   };
 
@@ -143,13 +166,26 @@ export default function AdminContainer() {
     }
     await saveQuestionAction(editingQuestion);
     setEditingQuestion(null);
-    refreshData();
+    // Reload questions for the current certificate (avoids resetting the view)
+    if (viewingCertificateSlug) {
+      const q = await getAdminQuestionsAction(viewingCertificateSlug);
+      setQuestions(q);
+    } else {
+      refreshData();
+    }
   };
 
   const handleDeleteQuestion = async (id: string) => {
     if (confirm("Delete this question?")) {
       await deleteQuestionAction(id);
-      refreshData();
+      setDeletingQuestionId(null);
+      // Reload questions for the current certificate
+      if (viewingCertificateSlug) {
+        const q = await getAdminQuestionsAction(viewingCertificateSlug);
+        setQuestions(q);
+      } else {
+        refreshData();
+      }
     }
   };
 
@@ -163,7 +199,13 @@ export default function AdminContainer() {
       setDuplicationWarning(`Note: Duplicating this question will exceed the required count of ${reqCount} questions for this level.`);
     }
     await duplicateQuestionAction(q._id);
-    refreshData();
+    // Reload questions for the current certificate
+    if (viewingCertificateSlug) {
+      const qs = await getAdminQuestionsAction(viewingCertificateSlug);
+      setQuestions(qs);
+    } else {
+      refreshData();
+    }
   };
 
   const handleSaveCategory = async (e: React.FormEvent) => {
@@ -675,6 +717,7 @@ export default function AdminContainer() {
                           setViewingCertificateSlug(item.slug);
                           setQuestionTab("mcq");
                           setActiveTab("questions");
+                          loadQuestionsForSlug(item.slug);
                         }}
                         className="px-4 py-2 rounded-xl bg-accent/15 border border-accent/20 text-accent hover:bg-accent hover:text-white font-extrabold text-xs transition-all"
                       >
@@ -1027,6 +1070,7 @@ export default function AdminContainer() {
                           onClick={() => {
                             setViewingCertificateSlug(cert.slug);
                             setQuestionTab("mcq");
+                            loadQuestionsForSlug(cert.slug);
                           }}
                           className="px-4 py-2 rounded-xl bg-accent text-white font-extrabold text-xs hover:bg-accent-hover transition-colors"
                         >
@@ -1080,6 +1124,15 @@ export default function AdminContainer() {
                 &larr; Back to Question Bank
               </button>
 
+              {questionsLoading ? (
+                <div className="bg-card border border-border-dark rounded-3xl p-12 flex items-center justify-center">
+                  <div className="text-center space-y-3">
+                    <div className="w-8 h-8 border-2 border-accent border-t-transparent rounded-full animate-spin mx-auto" />
+                    <p className="text-xs font-mono text-muted uppercase">Loading questions...</p>
+                  </div>
+                </div>
+              ) : (
+              <>
               {/* Certificate Header details */}
               <div className="bg-card border border-border-dark rounded-3xl p-6 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
                 <div className="space-y-1">
@@ -1488,6 +1541,8 @@ export default function AdminContainer() {
                   </div>
                 )}
               </div>
+              </>
+              )}
             </div>
           );
         })()}

@@ -50,9 +50,20 @@ export default async function ResultPage({
       let allSucceeded = true;
       let totalPoints = 0;
 
-      let questions = await db.collection("questions")
-        .find({ assessmentSlug: attempt.assessmentSlug, enabled: { $ne: false } })
-        .toArray();
+      // Use the same question set that was assigned at attempt creation
+      let questions: any[] = [];
+      if (attempt.questionIds && attempt.questionIds.length > 0) {
+        questions = await db.collection("questions")
+          .find({ id: { $in: attempt.questionIds }, assessmentSlug: attempt.assessmentSlug })
+          .toArray();
+        questions.sort((a: any, b: any) =>
+          attempt.questionIds.indexOf(a.id) - attempt.questionIds.indexOf(b.id)
+        );
+      } else {
+        questions = await db.collection("questions")
+          .find({ assessmentSlug: attempt.assessmentSlug, enabled: { $ne: false } })
+          .toArray();
+      }
 
       if (questions.length === 0) {
         const { ASSESSMENT_QUESTIONS, FALLBACK_QUESTIONS } = require("@/app/actions/assessment");
@@ -60,7 +71,7 @@ export default async function ResultPage({
       }
 
       for (const q of questions) {
-        const userAnswer = attempt.answers[q.id] || "";
+        const userAnswer = (attempt.answers || {})[q.id] || "";
         if (q.type === "written") {
           const evalResult = await evaluateWrittenAnswer(
             id,
@@ -74,14 +85,16 @@ export default async function ResultPage({
           }
           totalPoints += (evalResult.finalScore || 0) / 100;
         } else {
-          if (userAnswer.trim().toLowerCase() === q.correctAnswer.trim().toLowerCase()) {
+          if (userAnswer.trim().toLowerCase() === (q.correctAnswer || "").trim().toLowerCase()) {
             totalPoints += 1;
           }
         }
       }
 
       if (allSucceeded) {
-        const pct = Math.round((totalPoints / questions.length) * 100);
+        // Divide by assigned question count for consistent scoring
+        const assignedCount = attempt.questionIds?.length || questions.length;
+        const pct = assignedCount > 0 ? Math.round((totalPoints / assignedCount) * 100) : 0;
         const passed = pct >= 70;
 
         await db.collection("attempts").updateOne(
@@ -131,7 +144,7 @@ export default async function ResultPage({
         }
       }
     } catch (err) {
-      console.error("[SELF-HEALING] Retry evaluation failed:", err);
+      // Non-fatal: page still renders with pending state, retry on next load
     }
   }
 

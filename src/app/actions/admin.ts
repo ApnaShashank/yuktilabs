@@ -58,18 +58,20 @@ export async function getAdminStatsAction() {
     .limit(10)
     .toArray();
 
-  // Dynamic certificate statistics
+  // Dynamic certificate statistics — parallel to avoid N+1 serial loop
   const assessments = await db.collection("assessments").find({ isActive: { $ne: false } }).toArray();
   const totalCertsCount = assessments.length;
   const publishedCertsCount = assessments.filter(a => a.published || a.isPublished).length;
+
+  const readinessResults = await Promise.all(
+    assessments.map(assess => calculateReadiness(db, assess))
+  );
   let readyCount = 0;
   let incompleteCount = 0;
   let lockedCount = 0;
-
-  for (const assess of assessments) {
-    const readiness = await calculateReadiness(db, assess);
-    if (readiness.readinessStatus === "READY") readyCount++;
-    else if (readiness.readinessStatus === "INCOMPLETE") incompleteCount++;
+  for (const r of readinessResults) {
+    if (r.readinessStatus === "READY") readyCount++;
+    else if (r.readinessStatus === "INCOMPLETE") incompleteCount++;
     else lockedCount++;
   }
 
@@ -248,10 +250,42 @@ export async function deleteAssessmentAction(id: string) {
 
 // ─── QUESTION BANK CRUD ──────────────────────────────────────────────────────
 
-export async function getAdminQuestionsAction() {
+/**
+ * Returns MCQ + Written counts per assessmentSlug for the Question Bank overview.
+ * Does NOT load full question documents — keeps admin initial load fast.
+ */
+export async function getAdminQuestionSummariesAction(): Promise<Record<string, { mcq: number; written: number }>> {
   await checkAdminSession();
   const { db } = await connectToDatabase();
-  const questions = await db.collection("questions").find({}).toArray();
+  const pipeline = [
+    { $match: {} },
+    {
+      $group: {
+        _id: { slug: "$assessmentSlug", type: "$type" },
+        count: { $sum: 1 }
+      }
+    }
+  ];
+  const rows = await db.collection("questions").aggregate(pipeline).toArray();
+  const result: Record<string, { mcq: number; written: number }> = {};
+  for (const row of rows) {
+    const slug: string = row._id.slug;
+    if (!result[slug]) result[slug] = { mcq: 0, written: 0 };
+    if (row._id.type === "written") result[slug].written += row.count;
+    else result[slug].mcq += row.count;
+  }
+  return result;
+}
+
+/**
+ * Lazy-loads all questions for a SINGLE assessment certificate.
+ * Called when admin opens "Manage Questions" for a specific certificate.
+ */
+export async function getAdminQuestionsAction(assessmentSlug?: string) {
+  await checkAdminSession();
+  const { db } = await connectToDatabase();
+  const filter = assessmentSlug ? { assessmentSlug } : {};
+  const questions = await db.collection("questions").find(filter).toArray();
   return JSON.parse(JSON.stringify(questions));
 }
 

@@ -27,33 +27,31 @@ export default async function DashboardPage() {
 
   const { db } = await connectToDatabase();
 
-  // Load user profile details
-  const dbUser = await db.collection("users").findOne({ _id: new ObjectId(session.userId) });
-  const name = dbUser?.name || "Candidate";
+  // Parallel queries with targeted projections — no full collection scans
+  const dbUser = await db.collection("users").findOne(
+    { _id: new ObjectId(session.userId) },
+    { projection: { name: 1, "profile.xp": 1, "profile.streak": 1 } }
+  );
+
   const xp = dbUser?.profile?.xp || 0;
+
+  const [certCount, attemptCount, totalUsers, higherXpCount] = await Promise.all([
+    db.collection("certificates").countDocuments({ userId: session.userId }),
+    db.collection("attempts").countDocuments({ userId: session.userId }),
+    db.collection("users").countDocuments(),
+    db.collection("users").countDocuments({ "profile.xp": { $gt: xp } }),
+  ]);
+
+  const name = dbUser?.name || "Candidate";
   const streak = dbUser?.profile?.streak || 0;
-  
-  // Load certificates list
-  const userCerts = await db
-    .collection("certificates")
-    .find({ userId: session.userId })
-    .toArray();
-
-  // Load attempts list
-  const attempts = await db
-    .collection("attempts")
-    .find({ userId: session.userId })
-    .toArray();
-
-  // Load overall rank (mocked or aggregated from DB)
-  const totalUsers = await db.collection("users").countDocuments();
-  const higherXpUsers = await db
-    .collection("users")
-    .countDocuments({ "profile.xp": { $gt: xp } });
-  const rank = higherXpUsers + 1;
+  const rank = higherXpCount + 1;
 
   const allAssessments = await getAssessmentsAction();
   const recommendations = allAssessments.slice(0, 3);
+
+  const userCertsLength = certCount;
+  const attemptsLength = attemptCount;
+
 
   return (
     <div className="space-y-8 max-w-6xl mx-auto">
@@ -101,13 +99,13 @@ export default async function DashboardPage() {
             <div className="bg-surface rounded-2xl p-4 border border-border-dark text-center">
               <span className="text-[10px] font-mono font-bold uppercase text-muted">Certificates</span>
               <h5 className="font-heading font-extrabold text-2xl text-neutral-900 mt-1">
-                {userCerts.length}
+                {userCertsLength}
               </h5>
             </div>
             <div className="bg-surface rounded-2xl p-4 border border-border-dark text-center">
               <span className="text-[10px] font-mono font-bold uppercase text-muted">Attempts</span>
               <h5 className="font-heading font-extrabold text-2xl text-neutral-900 mt-1">
-                {attempts.length}
+                {attemptsLength}
               </h5>
             </div>
             <div className="bg-surface rounded-2xl p-4 border border-border-dark text-center">

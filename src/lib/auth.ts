@@ -6,9 +6,7 @@ function getJwtSecret(): string {
   const secret = process.env.JWT_SECRET;
   if (!secret) {
     if (process.env.NODE_ENV === "production") {
-      // In production, log a critical warning but use fallback to avoid hard crash
-      // Deployment should always have JWT_SECRET set
-      console.error("[CRITICAL] JWT_SECRET environment variable is not set in production!");
+      throw new Error("CRITICAL: JWT_SECRET environment variable must be set in production environment!");
     }
     return "yuktilabs-dev-only-secret-do-not-use-in-prod";
   }

@@ -292,13 +292,13 @@ export default function AssessmentEnginePage() {
     if (!initialized || !attemptId || submitting) return;
     const saveInterval = setInterval(async () => {
       try {
-        await saveAttemptProgressAction(attemptId, answers, timeLeft);
+        await saveAttemptProgressAction(attemptId, answersRef.current, timeLeftRef.current);
       } catch (err) {
         console.error("Auto-save progress failed:", err);
       }
     }, 10000); // Save every 10 seconds
     return () => clearInterval(saveInterval);
-  }, [initialized, attemptId, answers, timeLeft, submitting]);
+  }, [initialized, attemptId, submitting]);
 
   const handleManualSubmit = () => setShowSubmitModal(true);
 

@@ -754,6 +754,25 @@ export async function createAttempt(slug: string) {
     throw new Error("This assessment is not available yet (Coming Soon)");
   }
 
+  // ── Abandoned attempt cleanup ──────────────────────────────────────────────
+  // Determine the assessment duration so we can expire stale in-progress attempts.
+  const durationSecs = assess.duration || ASSESSMENT_DURATIONS[slug] || 1200;
+  // Grace period: duration + 10 minutes
+  const expiryMs = (durationSecs + 600) * 1000;
+  const expiryDate = new Date(Date.now() - expiryMs);
+
+  // Mark expired abandoned attempts so they don’t pile up indefinitely.
+  // We do NOT delete them — historical records are preserved with status=EXPIRED.
+  await db.collection("attempts").updateMany(
+    {
+      userId: session.userId,
+      assessmentSlug: slug,
+      submittedAt: null,
+      startedAt: { $lt: expiryDate }
+    },
+    { $set: { submittedAt: new Date(), status: "EXPIRED", score: 0, passed: false } }
+  );
+
   // Fetch all enabled questions for this assessment
   const allQuestions = await db.collection("questions")
     .find({ assessmentSlug: slug, enabled: { $ne: false } })
@@ -805,7 +824,24 @@ export async function submitAttempt(attemptId: string, answers: Record<string, s
     return { passed: attempt.passed, score: attempt.score, pendingEvaluation: attempt.pendingEvaluation };
   }
 
-  let questions = [];
+  // ── Server-side timer expiry enforcement ────────────────────────────────────
+  // Fetch the expected duration for this assessment (authoritative server value).
+  const assess = await db.collection("assessments").findOne(
+    { slug: attempt.assessmentSlug },
+    { projection: { duration: 1, mcqRequired: 1, writtenRequired: 1 } }
+  );
+  const durationSecs = assess?.duration || ASSESSMENT_DURATIONS[attempt.assessmentSlug] || 1200;
+  // Allow a 5-minute server grace period beyond the official time
+  const graceSecs = 300;
+  const elapsedSecs = attempt.startedAt
+    ? (Date.now() - new Date(attempt.startedAt).getTime()) / 1000
+    : 0;
+  const isExpired = elapsedSecs > durationSecs + graceSecs;
+
+  // If expired, use the last auto-saved answers rather than any newly submitted ones
+  const effectiveAnswers = isExpired ? (attempt.answers || {}) : answers;
+
+  let questions: any[] = [];
   if (attempt.questionIds && attempt.questionIds.length > 0) {
     questions = await db.collection("questions")
       .find({ id: { $in: attempt.questionIds }, assessmentSlug: attempt.assessmentSlug })
@@ -825,7 +861,7 @@ export async function submitAttempt(attemptId: string, answers: Record<string, s
   let anyFailed = false;
 
   for (const q of questions) {
-    const userAnswer = answers[q.id] || "";
+    const userAnswer = effectiveAnswers[q.id] || "";
     if (q.type === "written") {
       try {
         const evalResult = await evaluateWrittenAnswer(
@@ -840,24 +876,26 @@ export async function submitAttempt(attemptId: string, answers: Record<string, s
         }
         totalPoints += (evalResult.finalScore || 0) / 100;
       } catch (err) {
-        console.error(`[AI EVALUATION] Failed for question ${q.id}:`, err);
+        // Groq failure: mark pending but don’t crash the submission
         anyFailed = true;
       }
     } else {
-      if (userAnswer.trim().toLowerCase() === q.correctAnswer.trim().toLowerCase()) {
+      if (userAnswer.trim().toLowerCase() === (q.correctAnswer || "").trim().toLowerCase()) {
         totalPoints += 1;
       }
     }
   }
 
-  const pct = Math.round((totalPoints / questions.length) * 100);
+  // Divide by the number of questions actually assigned to this attempt
+  const assignedCount = attempt.questionIds?.length || questions.length;
+  const pct = assignedCount > 0 ? Math.round((totalPoints / assignedCount) * 100) : 0;
   const passed = pct >= 70;
 
   await db.collection("attempts").updateOne(
     { _id: new ObjectId(attemptId) },
     {
       $set: {
-        answers,
+        answers: effectiveAnswers,
         score: pct,
         passed,
         submittedAt: new Date(),
@@ -1016,10 +1054,26 @@ export async function saveAttemptProgressAction(attemptId: string, answers: Reco
   const session = await getSession();
   if (!session) throw new Error("Unauthorized");
 
+  // Basic format validation
+  if (!attemptId || typeof attemptId !== "string" || !/^[a-f0-9]{24}$/i.test(attemptId)) {
+    throw new Error("Invalid attempt ID");
+  }
+
+  // Clamp timeLeft to a safe range (0 – 7200 seconds)
+  const safeTimeLeft = Math.max(0, Math.min(7200, Number(timeLeft) || 0));
+
+  // Sanitize answers: cap total payload at 512 KB
+  const serialized = JSON.stringify(answers);
+  if (serialized.length > 512 * 1024) {
+    throw new Error("Answers payload too large");
+  }
+
   const { db } = await connectToDatabase();
+
+  // Only update attempts owned by this user (prevents other-user writes)
   await db.collection("attempts").updateOne(
-    { _id: new ObjectId(attemptId), userId: session.userId },
-    { $set: { answers, timeLeft, updatedAt: new Date() } }
+    { _id: new ObjectId(attemptId), userId: session.userId, submittedAt: null },
+    { $set: { answers, timeLeft: safeTimeLeft, updatedAt: new Date() } }
   );
   return { success: true };
 }
