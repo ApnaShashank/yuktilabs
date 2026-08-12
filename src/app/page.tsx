@@ -3,7 +3,6 @@
 import React, { useState, useEffect } from "react";
 import Navbar from "@/components/Navbar";
 import Hero from "@/components/Hero";
-import Dashboard from "@/components/Dashboard";
 import Metrics from "@/components/Metrics";
 import AssessmentsGrid from "@/components/AssessmentsGrid";
 import CertificateShowcase from "@/components/CertificateShowcase";
@@ -50,7 +49,6 @@ export default function Home() {
         isLoggedIn={isLoggedIn}
       />
       <Hero onOpenVerifyModal={openVerifyModal} isLoggedIn={isLoggedIn} />
-      <Dashboard onOpenVerifyModalWithId={openVerifyModalWithId} />
       <Metrics />
       <AssessmentsGrid isLandingPage={true} />
       <CertificateShowcase onOpenVerifyModal={openVerifyModal} />

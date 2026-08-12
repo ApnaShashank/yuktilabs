@@ -86,18 +86,7 @@ export default function Navbar({
               )}
             </div>
 
-            {/* Streak & XP Stats (Points tracker removed) */}
-            <div className="flex items-center gap-3">
-              <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-surface border border-border-dark text-xs font-bold text-neutral-900">
-                <Flame size={14} className="text-orange-500 fill-orange-500" />
-                <span>12 Days</span>
-              </div>
-
-              <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-surface border border-border-dark text-xs font-bold text-neutral-900">
-                <Trophy size={14} className="text-muted" />
-                <span>250 XP</span>
-              </div>
-            </div>
+            {/* Streak & XP Stats removed from public Navbar to prevent fake stats display */}
           </div>
 
           {/* Right Header Actions */}
